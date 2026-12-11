@@ -1,0 +1,7 @@
+OpenQuill bundles Harper (harper.js 3.2.0 and its WebAssembly binary).
+Copyright 2024 Automattic Inc.
+Licensed under Apache License 2.0. See Harper.txt.
+Source: https://github.com/Automattic/harper
+
+Harper includes fflate, distributed under the MIT license. See fflate.txt.
+Source: https://github.com/101arrowz/fflate

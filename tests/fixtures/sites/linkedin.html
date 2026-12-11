@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <title>Network conversation fixture</title>
+  <link rel="stylesheet" href="/editors.css" />
+  <script src="/editors.js" defer></script>
+  <h1>Network conversations</h1>
+  <nav>
+    <button type="button" data-route="/feed/">Feed</button>
+    <button type="button" data-route="/messaging/">Messaging</button>
+  </nav>
+  <main data-page></main>
+  <template data-path="/feed/">
+    <article>
+      <p>A note about the studio opening.</p>
+      <form aria-label="Write a comment">
+        <!-- prettier-ignore -->
+        <div id="comment" class="ql-editor" role="textbox" aria-multiline="true" contenteditable="true" spellcheck="false" data-editor><p><a class="ql-mention" href="#profile" data-entity-urn="urn:li:member:123" data-chip>Tehh Riley</a> <span data-line>I filed </span></p></div>
+        <button type="submit">Post comment</button>
+      </form>
+    </article>
+  </template>
+  <template data-path="/messaging/">
+    <form aria-label="Group message">
+      <!-- prettier-ignore -->
+      <div id="message" class="msg-form__contenteditable" role="textbox" aria-multiline="true" contenteditable="true" spellcheck="false" data-editor data-enter-sends><p><span contenteditable="false" data-type="mention" data-chip>@Tehh Riley</span> <span data-line>We filed </span></p></div>
+      <button type="submit">Send message</button>
+    </form>
+    <button type="button" data-remount="message">Reopen conversation</button>
+  </template>
+  <output id="sent">0</output>
+</html>

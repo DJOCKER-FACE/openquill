@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <title>Mail draft fixture</title>
+  <link rel="stylesheet" href="/editors.css" />
+  <script src="/editors.js" defer></script>
+  <h1>Mail drafts</h1>
+  <form aria-label="Reply draft" data-shortcut-sends>
+    <label>To <input name="to" value="riley@example.test" /></label>
+    <label>Subject <input name="subjectbox" value="teh reply" /></label>
+    <!-- prettier-ignore -->
+    <div id="reply" role="textbox" aria-label="Message body" aria-multiline="true" contenteditable="true" spellcheck="false" data-editor><div data-line>I received </div><div class="webmail_signature" data-smartmail="webmail_signature">teh lab signature</div><div class="webmail_quote">teh previous reply<blockquote>teh original thread</blockquote></div></div>
+    <button type="submit">Send reply</button>
+  </form>
+  <form aria-label="New draft" data-shortcut-sends>
+    <!-- prettier-ignore -->
+    <div id="new-draft" role="textbox" aria-label="New message body" aria-multiline="true" contenteditable="true" spellcheck="false" data-editor><div data-line>We filed </div><div class="webmail_signature">teh other signature</div></div>
+    <button type="submit">Send new draft</button>
+  </form>
+  <button type="button" data-remount="reply">Reopen reply</button>
+  <output id="sent">0</output>
+</html>

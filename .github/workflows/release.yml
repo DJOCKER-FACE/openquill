@@ -1,0 +1,49 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+jobs:
+  verify:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
+  package:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check tag version
+        run: |
+          version=$(bun -p "require('./package.json').version")
+          if [[ "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "Expected a version tag of v$version, got $GITHUB_REF_NAME" >&2
+            exit 1
+          fi
+      - run: bun install --frozen-lockfile
+      - run: bun run zip
+      - run: bun run zip:firefox
+      - name: Attach browser archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          for browser in chrome firefox; do
+            mv ".output/openquill-$version-$browser.zip" ".output/openquill-$browser.zip"
+          done
+          archives=(".output/openquill-chrome.zip" ".output/openquill-firefox.zip")
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "${archives[@]}" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "${archives[@]}" --verify-tag --generate-notes
+          fi

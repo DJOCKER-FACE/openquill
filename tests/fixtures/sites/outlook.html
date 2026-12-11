@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <title>Webmail reply fixture</title>
+  <link rel="stylesheet" href="/editors.css" />
+  <script src="/editors.js" defer></script>
+  <h1>Webmail reply</h1>
+  <form aria-label="Reply draft" data-shortcut-sends>
+    <label
+      >To <input aria-label="Recipient" value="riley@example.test"
+    /></label>
+    <label
+      >Subject <input aria-label="Add a subject" value="teh notes"
+    /></label>
+    <!-- prettier-ignore -->
+    <div id="reply" role="textbox" aria-label="Message body" aria-multiline="true" contenteditable="true" spellcheck="false" data-editor><div data-line>I received </div><div id="x_Signature">teh studio signature</div><div id="appendonsend"></div><hr /><div id="divRplyFwdMsg">teh previous message header</div>teh unwrapped quote<div>teh original thread</div></div>
+    <button type="submit">Send reply</button>
+  </form>
+  <form aria-label="New draft" data-shortcut-sends>
+    <!-- prettier-ignore -->
+    <div id="new-draft" role="textbox" aria-label="New message body" aria-multiline="true" contenteditable="true" spellcheck="false" data-editor><div data-line>We filed </div><div id="Signature">teh other signature</div></div>
+    <button type="submit">Send new draft</button>
+  </form>
+  <button type="button" data-remount="reply">Reopen reply</button>
+  <output id="sent">0</output>
+</html>

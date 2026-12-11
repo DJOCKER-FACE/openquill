@@ -1,0 +1,46 @@
+body {
+  color: #17202b;
+  font:
+    16px/1.5 system-ui,
+    sans-serif;
+  margin: 24px auto;
+  max-width: 760px;
+  padding: 0 16px;
+}
+
+nav,
+form,
+[data-content-editable-root],
+[role='dialog'] {
+  border: 1px solid #bfc8d2;
+  margin-block: 12px;
+  padding: 12px;
+}
+
+[data-editor] {
+  border: 1px solid #8799aa;
+  margin-block: 8px;
+  min-height: 44px;
+  padding: 8px;
+  white-space: pre-wrap;
+}
+
+[data-editor] p {
+  margin: 0;
+}
+
+[data-chip] {
+  background: #e3edf6;
+  border-radius: 4px;
+  padding-inline: 4px;
+}
+
+[data-block-id] [data-block-id] {
+  margin-inline-start: 24px;
+}
+
+[data-page] {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: 1fr 1fr;
+}

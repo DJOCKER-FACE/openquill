@@ -1,0 +1,166 @@
+import { getSiteWorld } from './site-world';
+import { expect, test } from './support';
+import { consentToHost, useToolbar } from './toolbar';
+
+test('checks a cold worker offline, honors dialect and persists dictionary changes', async ({
+  extension,
+  site,
+}) => {
+  const { context, id } = extension;
+  const page = context.pages()[0]!;
+  await page.goto(site.url);
+  await consentToHost(context, id, 'http://127.0.0.1/*');
+  await useToolbar(context, page, id, async (popup) => {
+    await popup.click('Enable on this site');
+    await expect(page.locator('[data-openquill-host]')).toHaveCount(1);
+  });
+  const world = await getSiteWorld(page, id);
+  const outgoing: string[] = [];
+  context.on('request', (request) => {
+    if (/^https?:/.test(request.url())) outgoing.push(request.url());
+  });
+  await context.setOffline(true);
+  try {
+    const draft = page.locator('#draft');
+    const marks = () =>
+      world.overlay((root) => root.querySelectorAll('.mark.spelling').length);
+    await draft.fill('The quorvex is here.');
+    await page.keyboard.press('End');
+    await expect(draft).toHaveValue('The quorvex is here.');
+    await expect.poll(marks, { timeout: 10000 }).toBe(1);
+    await page.keyboard.press('Alt+ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect
+      .poll(() =>
+        world.overlay((root) => root.querySelector('del')?.textContent),
+      )
+      .toBe('quorvex');
+    await world.overlay((root) => {
+      [...root.querySelectorAll('button')]
+        .find((button) => button.textContent === 'Add to dictionary')
+        ?.click();
+    });
+    await expect.poll(marks).toBe(0);
+
+    const options = await context.newPage();
+    await options.goto(`chrome-extension://${id}/options.html`);
+    await expect(
+      options.getByRole('button', { name: 'Remove quorvex' }),
+    ).toBeVisible();
+    await options.reload();
+    await expect(
+      options.getByRole('button', { name: 'Remove quorvex' }),
+    ).toBeVisible();
+    await options.getByRole('button', { name: 'Remove quorvex' }).click();
+    await expect(
+      options.getByRole('button', { name: 'Remove quorvex' }),
+    ).toHaveCount(0);
+    await page.bringToFront();
+    await draft.focus();
+    await expect.poll(marks).toBe(1);
+
+    await draft.fill('The colour is grey.');
+    await expect.poll(marks).toBe(2);
+    await page.keyboard.press('Alt+ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect
+      .poll(() =>
+        world.overlay((root) => root.querySelector('del')?.textContent),
+      )
+      .toBe('colour');
+    await options.bringToFront();
+    await options.getByLabel('English dialect').selectOption('en-GB');
+    await options.reload();
+    await expect(options.getByLabel('English dialect')).toHaveValue('en-GB');
+    await page.bringToFront();
+    await draft.focus();
+    await expect.poll(marks).toBe(0);
+    // Both expected marks are on the unfamiliar words in this revision.
+    await draft.fill('The colour of quorvex and zorbix is blue.');
+    await expect.poll(marks).toBe(2);
+    await page.keyboard.press('Alt+ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect
+      .poll(() =>
+        world.overlay((root) => root.querySelector('del')?.textContent),
+      )
+      .toBe('quorvex');
+    expect(outgoing).toEqual([]);
+  } finally {
+    await context.setOffline(false);
+    await world.close();
+  }
+});
+
+test('discards delayed offline findings after a revision change and frame handoff', async ({
+  extension: { context, id },
+  site,
+}) => {
+  const page = context.pages()[0]!;
+  await page.goto(site.url);
+  await consentToHost(context, id, 'http://127.0.0.1/*');
+  await useToolbar(context, page, id, async (popup) => {
+    await popup.click('Enable on this site');
+    await expect.poll(popup.status).toContain('Enabled');
+  });
+  const frame = page.frame({ name: 'same-origin' })!;
+  const main = await getSiteWorld(page, id);
+  const child = await getSiteWorld(page, id, frame);
+  try {
+    // Retain real worker replies until the editor has moved to another snapshot.
+    await main.evaluate(`(() => {
+      const send = chrome.runtime.sendMessage.bind(chrome.runtime);
+      const held = { count: 0, release: undefined };
+      globalThis.heldOfflineReplies = held;
+      chrome.runtime.sendMessage = (message, ...args) => {
+        const response = send(message, ...args);
+        if (message?.type !== 'local-check' || !message.payload.text.includes('quorvex')) return response;
+        return response.then(result => new Promise(resolve => {
+          held.count++;
+          held.release = () => resolve(result);
+        }));
+      };
+    })()`);
+    const heldCount = () =>
+      main.evaluate('globalThis.heldOfflineReplies.count');
+    const release = () =>
+      main.evaluate('globalThis.heldOfflineReplies.release()');
+    const draft = page.locator('#draft');
+    await draft.fill('The quorvex is here.');
+    await expect.poll(heldCount).toBe(1);
+    await draft.fill('The zorbix is here.');
+    await release();
+    await expect
+      .poll(() => main.overlay((root) => root.querySelectorAll('.mark').length))
+      .toBe(1);
+    await page.keyboard.press('Alt+ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect
+      .poll(() =>
+        main.overlay((root) => root.querySelector('del')?.textContent),
+      )
+      .toBe('zorbix');
+
+    await draft.fill('The quorvex is here again.');
+    await expect.poll(heldCount).toBe(2);
+    await frame
+      .getByRole('textbox', { name: 'Frame draft' })
+      .fill('The zorbix moved.');
+    await expect
+      .poll(() =>
+        main.evaluate('globalThis.openQuillSiteAgent.readField().kind'),
+      )
+      .toBe('inactive');
+    await release();
+    await expect
+      .poll(() =>
+        child.overlay((root) => root.querySelectorAll('.mark').length),
+      )
+      .toBe(1);
+    expect(
+      await main.overlay((root) => root.querySelectorAll('.mark').length),
+    ).toBe(0);
+  } finally {
+    await Promise.all([main.close(), child.close()]);
+  }
+});

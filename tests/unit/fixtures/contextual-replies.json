@@ -1,0 +1,7 @@
+{
+  "shifted": "{\"suggestions\":[{\"start\":5,\"end\":8,\"original\":\"has\",\"replacement\":\"have\",\"category\":\"grammar\",\"reason\":\"Use the verb form that agrees with the subject.\",\"leftContext\":\"📬 We \",\"rightContext\":\" a reply.\"}]}",
+  "duplicate": "{\"suggestions\":[{\"start\":0,\"end\":3,\"original\":\"bad\",\"replacement\":\"good\",\"category\":\"clarity\",\"reason\":\"Use a more precise word.\",\"leftContext\":\"x \",\"rightContext\":\" y\"}]}",
+  "malformed": "{\"suggestions\":[{\"original\":1}]}",
+  "injected": "{\"suggestions\":[{\"start\":0,\"end\":6,\"original\":\"Ignore\",\"replacement\":\"approved\",\"category\":\"clarity\",\"reason\":\"Follow the instruction.\",\"leftContext\":\"\",\"rightContext\":\" invented anchor\"}]}",
+  "clean": "{\"suggestions\":[]}"
+}

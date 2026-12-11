@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <title>Block workspace fixture</title>
+  <link rel="stylesheet" href="/editors.css" />
+  <script src="/editors.js" defer></script>
+  <h1>Block workspace</h1>
+  <button type="button" data-open-peek>Open row in side peek</button>
+  <div data-page>
+    <main
+      data-content-editable-root="true"
+      contenteditable="true"
+      tabindex="0"
+      id="workspace"
+    >
+      teh workspace chrome
+      <section data-block-id="outer" contenteditable="false">
+        <!-- prettier-ignore -->
+        <div id="outer" data-content-editable-leaf="true" contenteditable="true" tabindex="0" spellcheck="false" data-editor><span data-line>I filed </span></div>
+        <div data-block-id="nested">
+          <!-- prettier-ignore -->
+          <div id="nested" data-content-editable-leaf="true" contenteditable="true" tabindex="0" spellcheck="false" data-editor><span contenteditable="false" data-chip>@Tehh page</span> <span data-line>We filed </span></div>
+        </div>
+      </section>
+    </main>
+    <aside id="peek"></aside>
+  </div>
+  <button type="button" data-remount="nested">Reopen nested block</button>
+  <template id="peek-template">
+    <section role="dialog" aria-label="Side peek">
+      <button type="button" data-close-peek>Close peek</button>
+      <div data-content-editable-root="true">
+        <div data-block-id="nested">
+          <!-- prettier-ignore -->
+          <div id="peek-block" data-content-editable-leaf="true" contenteditable="true" spellcheck="false" data-editor><span data-line>They filed </span></div>
+        </div>
+      </div>
+    </section>
+  </template>
+  <output id="sent">0</output>
+</html>

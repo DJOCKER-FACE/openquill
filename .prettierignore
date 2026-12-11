@@ -1,0 +1,12 @@
+.gitignore
+.npm-cache/
+.output/
+.wxt/
+node_modules/
+playwright-report/
+bun.lock
+eval/.cache/
+eval/results/
+research/
+test-results/
+*.crx

@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.output/
+.wxt/
+.npm-cache/
+playwright-report/
+test-results/
+*.log
+.env
+.env.*
+eval/.cache/
+eval/results/
+research/
+*.crx

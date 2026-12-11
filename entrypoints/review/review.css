@@ -1,0 +1,303 @@
+:root {
+  color-scheme: light dark;
+  --paper: #f5f4ec;
+  --surface: #fffef9;
+  --ink: #182d28;
+  --muted: #4e6158;
+  --line: #c7d1c5;
+  --green: #195646;
+  --green-ink: #fff;
+  --wash: #e4eee5;
+  --red: #943747;
+  --blue: #235a8d;
+  --purple: #6e468c;
+  --ochre: #835019;
+  color: var(--ink);
+  background: var(--paper);
+  font:
+    14px/1.5 system-ui,
+    sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #162420;
+    --surface: #202f29;
+    --ink: #f4f4e9;
+    --muted: #b0c4b5;
+    --line: #465e50;
+    --green: #aee0c6;
+    --green-ink: #142f24;
+    --wash: #2a4438;
+    --red: #ffa6aa;
+    --blue: #9dc8f3;
+    --purple: #ddb8f3;
+    --ochre: #f4c688;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body,
+h1,
+h2,
+p,
+ol {
+  margin: 0;
+}
+
+button {
+  appearance: none;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  padding: 5px 9px;
+  color: var(--green);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+button:hover {
+  background: var(--wash);
+}
+
+button[aria-disabled='true'] {
+  cursor: wait;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+button:focus-visible,
+h1:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 3px;
+}
+
+.masthead {
+  display: grid;
+  gap: 12px;
+  padding: 20px 18px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.wordmark,
+.title-row,
+.group-heading,
+h2,
+.actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.wordmark {
+  width: max-content;
+  color: var(--green);
+  font-weight: 750;
+}
+
+.wordmark img {
+  width: 22px;
+  height: 22px;
+}
+
+.title-row,
+.group-heading {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+h1 {
+  font:
+    600 clamp(24px, 8vw, 30px)/1.1 Georgia,
+    serif;
+  letter-spacing: -0.03em;
+}
+
+h2 {
+  font-size: 1rem;
+}
+
+.count {
+  border-radius: 99px;
+  padding: 3px 9px;
+  color: var(--green);
+  background: var(--wash);
+  font-size: 0.82rem;
+  font-weight: 650;
+}
+
+.review-list {
+  display: grid;
+  gap: 18px;
+  padding: 16px 14px;
+}
+
+.tone-summary {
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--line);
+}
+
+.pasted-review {
+  display: grid;
+  gap: 8px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--line);
+}
+
+.pasted-review textarea {
+  width: 100%;
+  resize: vertical;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  color: var(--ink);
+  background: var(--surface);
+  font: inherit;
+}
+
+.tone-summary .group-heading {
+  padding-inline: 0;
+  margin-bottom: 0;
+}
+
+.tone-summary p {
+  color: var(--muted);
+}
+
+.tone-label {
+  display: inline-block;
+  margin-inline-end: 4px;
+  padding: 1px 7px;
+  border-radius: 99px;
+  color: var(--green);
+  background: var(--wash);
+}
+
+.permission {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+
+.empty {
+  display: grid;
+  gap: 4px;
+  margin-top: 4px;
+  padding: 12px;
+  border-inline-start: 2px solid var(--line);
+}
+
+.empty p,
+.suggestion p {
+  color: var(--muted);
+}
+
+.group {
+  --category: var(--red);
+}
+
+.clarity {
+  --category: var(--blue);
+}
+.engagement {
+  --category: var(--green);
+}
+.delivery {
+  --category: var(--purple);
+}
+.tone {
+  --category: var(--ochre);
+}
+
+.group-heading {
+  min-height: 34px;
+  padding-inline: 4px;
+  margin-bottom: 6px;
+}
+
+.group-heading h2 {
+  text-transform: capitalize;
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--category);
+}
+
+ol {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.suggestion {
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+
+.suggestion:has([aria-pressed='true']) {
+  border-color: var(--category);
+}
+
+.change {
+  padding: 3px 4px;
+  text-align: start;
+  white-space: pre-wrap;
+}
+
+.change del {
+  color: var(--muted);
+}
+
+.change ins {
+  text-decoration: none;
+}
+
+.arrow {
+  padding-inline: 6px;
+}
+
+.suggestion p {
+  padding-inline: 5px;
+}
+
+.actions {
+  justify-content: end;
+  flex-wrap: wrap;
+}
+
+.primary {
+  color: var(--green-ink);
+  background: var(--green);
+}
+
+.primary:hover {
+  color: var(--green);
+  background: var(--wash);
+  border-color: var(--green);
+}
+
+.feedback {
+  color: var(--muted);
+  padding: 0 18px 14px;
+}

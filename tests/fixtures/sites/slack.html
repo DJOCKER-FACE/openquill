@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <title>Workspace chat fixture</title>
+  <link rel="stylesheet" href="/editors.css" />
+  <script src="/editors.js" defer></script>
+  <h1>Workspace chat</h1>
+  <nav>
+    <button type="button" data-route="/archives/second">Switch channel</button>
+  </nav>
+  <main data-page></main>
+  <template data-path="/archives/first">
+    <form aria-label="Channel composer">
+      <!-- prettier-ignore -->
+      <div id="composer" class="ql-editor" role="textbox" aria-multiline="true" contenteditable="true" spellcheck="false" data-editor data-enter-sends><p><span class="mention" contenteditable="false" data-chip>@Tehh</span> <a href="#details">details</a> 📎<br /><span data-line>I filed </span></p></div>
+      <button type="submit">Send message</button>
+    </form>
+    <form aria-label="Edit message">
+      <!-- prettier-ignore -->
+      <div id="message-edit" class="ql-editor" role="textbox" aria-multiline="true" contenteditable="true" spellcheck="false" data-editor data-enter-sends><p><span class="mention" contenteditable="false" data-chip>@Tehh</span> <span data-line>We filed </span></p></div>
+      <button type="submit">Save message</button>
+    </form>
+  </template>
+  <template data-path="/archives/second">
+    <form aria-label="Second channel composer">
+      <!-- prettier-ignore -->
+      <div id="second-channel" class="ql-editor" role="textbox" aria-multiline="true" contenteditable="true" spellcheck="false" data-editor data-enter-sends><p data-line>They filed </p></div>
+      <button type="submit">Send message</button>
+    </form>
+    <button type="button" data-remount="second-channel">Reopen composer</button>
+  </template>
+  <output id="sent">0</output>
+</html>

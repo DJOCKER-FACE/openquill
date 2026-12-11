@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <title>Canvas editor compatibility fixture</title>
+  <p>Focus the canvas and use your browser’s Copy shortcut.</p>
+  <canvas
+    aria-label="Canvas draft"
+    tabindex="0"
+    width="240"
+    height="100"
+  ></canvas>
+  <label>Manual paste destination <textarea></textarea></label>
+  <script>
+    const excerpt = 'At the cafe\u0301, I filed teh draft.';
+    const canvas = document.querySelector('canvas');
+    const brush = canvas.getContext('2d');
+    brush.font = '20px sans-serif';
+    brush.fillText(excerpt, 10, 35);
+    canvas.addEventListener('copy', (event) => {
+      event.clipboardData.setData('text/plain', excerpt);
+      event.preventDefault();
+    });
+  </script>
+</html>

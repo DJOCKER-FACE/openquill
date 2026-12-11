@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>OpenQuill fixture</title>
+    <script src="/react.js" defer></script>
+    <script src="/react-dom.js" defer></script>
+    <script src="/page.js" defer></script>
+  </head>
+  <body>
+    <label>Draft <textarea id="draft">A 🙂 draft</textarea></label>
+    <label>Subject <input id="subject" value="A short subject" /></label>
+    <label
+      >Readonly <input id="readonly" readonly value="Readonly draft"
+    /></label>
+    <label
+      >Password <input id="password" type="password" value="fixture-only"
+    /></label>
+    <label
+      >One-time code
+      <input id="challenge" autocomplete="one-time-code" value="123456"
+    /></label>
+    <label>Card Number <input id="payment" value="fixture-only" /></label>
+    <label
+      >Recipient <input id="destination" value="fixture@example.test"
+    /></label>
+    <input id="invisible" style="opacity: 0" value="Invisible draft" />
+    <div id="rich" contenteditable="true" aria-label="Rich draft">
+      <div>
+        A <strong>formatted</strong> draft
+        <span contenteditable="false">protected</span>
+      </div>
+      <div contenteditable="true" tabindex="0" aria-label="Nested rich draft">
+        Second line
+      </div>
+    </div>
+    <div id="shadow"></div>
+    <iframe title="Same origin" name="same-origin" src="/frame.html"></iframe>
+    <iframe title="Cross origin" name="cross-origin" id="cross-origin"></iframe>
+    <button id="change" type="button">Set draft value</button>
+    <button id="remount" type="button">Remount subject</button>
+    <div id="controlled"></div>
+    <label>
+      <input type="checkbox" id="reject-controlled" />
+      Reject controlled changes
+    </label>
+  </body>
+</html>

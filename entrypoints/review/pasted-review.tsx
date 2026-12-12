@@ -109,6 +109,7 @@ function PastedText() {
       <div class="actions">
         <button
           type="button"
+          class="primary"
           disabled={!text.trim() || text.length > localChunkLimit || pending}
           onClick={() => void check()}
         >
@@ -140,8 +141,11 @@ function PastedText() {
         {suggestions.map((suggestion) => (
           <li class="suggestion" key={`${suggestion.start}:${suggestion.end}`}>
             <p>
-              <del>{suggestion.original}</del> →{' '}
-              <strong>{suggestion.replacement || 'Remove'}</strong>
+              {suggestion.original && <del>{suggestion.original}</del>}
+              <span class="arrow" aria-hidden="true">
+                →
+              </span>
+              <ins>{suggestion.replacement || 'Remove'}</ins>
             </p>
             <p>{suggestion.reason}</p>
             <button

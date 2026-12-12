@@ -1,7 +1,36 @@
+import type { ReviewCandidate } from '../suggestions/review';
 import type { SuggestionCandidate } from '../suggestions/model';
+import { Icon } from '../ui/icons';
+
+/** Words around an edit, so adding a comma or removing a word makes sense on its own. */
+function Change({ suggestion }: { suggestion: SuggestionCandidate }) {
+  const { original, replacement, leftContext, rightContext } = suggestion;
+  const swap = original.trim() && replacement.trim();
+  const before = swap ? '' : (leftContext.match(/\S*\s*$/u)?.[0] ?? '');
+  const after = swap ? '' : (rightContext.match(/^\s*\S*/u)?.[0] ?? '');
+  return (
+    <p
+      class="diff"
+      aria-label={`Replace ${original || 'nothing'} with ${replacement || 'nothing'}`}
+    >
+      {before && <span class="context">{before}</span>}
+      {original && <del dir="auto">{original}</del>}
+      {swap && (
+        <span class="arrow" aria-hidden="true">
+          →
+        </span>
+      )}
+      {replacement && <ins dir="auto">{replacement}</ins>}
+      {after && <span class="context">{after}</span>}
+    </p>
+  );
+}
 
 export function ReviewCard({
   suggestion,
+  position,
+  total,
+  move,
   close,
   dismiss,
   action,
@@ -9,7 +38,10 @@ export function ReviewCard({
   alternatives,
   addToDictionary,
 }: {
-  suggestion: SuggestionCandidate;
+  suggestion: ReviewCandidate;
+  position: number;
+  total: number;
+  move: (step: 1 | -1) => void;
   close: () => void;
   dismiss: () => void;
   action: 'Accept' | 'Copy';
@@ -20,7 +52,7 @@ export function ReviewCard({
   })[];
   addToDictionary?: () => void;
 }) {
-  const { category, original, replacement, reason } = suggestion;
+  const { category, reason } = suggestion;
   return (
     <section
       class={`card ${category}`}
@@ -34,32 +66,48 @@ export function ReviewCard({
           {category[0]?.toUpperCase()}
           {category.slice(1)}
         </h2>
+        {total > 1 && (
+          <>
+            <button
+              class="icon"
+              type="button"
+              aria-label="Previous suggestion"
+              onClick={() => move(-1)}
+            >
+              <Icon name="previous" size={16} />
+            </button>
+            <span class="position">
+              {position} of {total}
+            </span>
+            <button
+              class="icon"
+              type="button"
+              aria-label="Next suggestion"
+              onClick={() => move(1)}
+            >
+              <Icon name="next" size={16} />
+            </button>
+          </>
+        )}
         <button
-          class="close"
+          class="icon close"
           type="button"
           aria-label="Close suggestion"
           onClick={close}
         >
-          ×
+          <Icon name="close" size={16} />
         </button>
       </header>
+      <Change suggestion={suggestion} />
       <p id="oq-reason" class="reason">
         {reason}
       </p>
-      <p
-        class="diff"
-        aria-label={`Replace ${original || 'nothing'} with ${replacement || 'nothing'}`}
-      >
-        <del dir="auto">{original || '∅'}</del>
-        <span aria-hidden="true">→</span>
-        <ins dir="auto">{replacement || '∅'}</ins>
-      </p>
       <div class="actions">
-        <button class="action" type="button" onClick={dismiss}>
-          Dismiss
-        </button>
         <button class="action primary" type="button" onClick={activate}>
           {action}
+        </button>
+        <button class="action" type="button" onClick={dismiss}>
+          Dismiss
         </button>
         {addToDictionary && (
           <button class="action" type="button" onClick={addToDictionary}>
@@ -69,10 +117,10 @@ export function ReviewCard({
       </div>
       {alternatives?.map((alternative) => (
         <div key={alternative.replacement} class="alternative">
-          <p class="reason">{alternative.reason}</p>
           <p class="diff">
-            <ins dir="auto">{alternative.replacement || '∅'}</ins>
+            <ins dir="auto">{alternative.replacement || 'Remove'}</ins>
           </p>
+          <p class="reason">{alternative.reason}</p>
           <button class="action" type="button" onClick={alternative.activate}>
             {alternative.action} alternative
           </button>

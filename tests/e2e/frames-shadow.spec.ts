@@ -1,6 +1,6 @@
 import type { BrowserContext, Page } from '@playwright/test';
 import { presentReview } from './native-review';
-import { getSiteWorld } from './site-world';
+import { getSiteWorld, tabTo, type SiteWorld } from './site-world';
 import { expect, test } from './support';
 import { consentToHost, useToolbar } from './toolbar';
 
@@ -9,7 +9,6 @@ const topPattern = 'http://127.0.0.1/*';
 const otherPattern = 'http://localhost/*';
 const statusRequest =
   "chrome.runtime.sendMessage({ version: 1, type: 'frame-status', payload: null })";
-type SiteWorld = Awaited<ReturnType<typeof getSiteWorld>>;
 
 async function enable(
   context: BrowserContext,
@@ -20,7 +19,7 @@ async function enable(
   await consentToHost(context, id, pattern);
   await useToolbar(context, page, id, async (popup) => {
     await popup.click('Enable on this site');
-    await expect.poll(popup.status).toContain('Enabled');
+    await expect.poll(popup.status).toContain('Checking as you write');
   });
   await page.bringToFront();
 }
@@ -40,8 +39,8 @@ async function openCard(page: Page, world: SiteWorld) {
   await expect.poll(() => dialog(world)).toBe('teh');
 }
 
-async function acceptCard(page: Page) {
-  for (let i = 0; i < 3; i++) await page.keyboard.press('Tab');
+async function acceptCard(page: Page, world: SiteWorld) {
+  await tabTo(page, world, 'Accept');
   await page.keyboard.press('Enter');
 }
 
@@ -70,7 +69,7 @@ test('moves review between the top document and a same-origin editor, then drops
     const prior = await presentReview(embedded, 'teh frame draft');
     expect(await prior.present()).toBe(true);
     await openCard(page, embedded);
-    await acceptCard(page);
+    await acceptCard(page, embedded);
     await expect(frameDraft).toHaveValue('the frame draft');
     await expect(draft).toHaveValue('teh top draft');
     await page.keyboard.press('Control+z');
@@ -139,7 +138,7 @@ test('checks inherited blank and srcdoc frames and rejects opaque sandboxed docu
       await frame.locator('textarea').focus();
       expect(await (await presentReview(world, text)).present()).toBe(true);
       await openCard(page, world);
-      await acceptCard(page);
+      await acceptCard(page, world);
       await expect(frame.locator('textarea')).toHaveValue(
         text.replace('teh', 'the'),
       );
@@ -187,11 +186,11 @@ test('needs a separate child grant and closes the child when the top policy is d
       await (await presentReview(child, 'teh cross-origin draft')).present(),
     ).toBe(true);
     await openCard(page, child);
-    await acceptCard(page);
+    await acceptCard(page, child);
     await expect(draft).toHaveValue('the cross-origin draft');
     await useToolbar(context, page, id, async (popup) => {
       await popup.click('Disable on this site');
-      await expect.poll(popup.status).toContain('Disabled');
+      await expect.poll(popup.status).toContain('Turned off');
     });
     await expect(cross.locator(overlay)).toHaveCount(0);
     expect(await child.evaluate(statusRequest)).toMatchObject({
@@ -233,7 +232,7 @@ test('edits fields inside nested open roots and follows focus and shadow scrolli
     await expect.poll(mark).toBeCloseTo(before - 7, 0);
 
     await openCard(page, world);
-    await acceptCard(page);
+    await acceptCard(page, world);
     await expect(native).toHaveValue('the nested draft');
     await page.keyboard.press('Control+z');
     await expect(native).toHaveValue('teh nested draft');
@@ -249,7 +248,7 @@ test('edits fields inside nested open roots and follows focus and shadow scrolli
       true,
     );
     await openCard(page, world);
-    await acceptCard(page);
+    await acceptCard(page, world);
     await expect(rich.locator('b')).toHaveText('the');
     await page.keyboard.press('Control+z');
     await expect(rich.locator('b')).toHaveText('teh');

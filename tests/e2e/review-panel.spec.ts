@@ -12,7 +12,7 @@ test('reviews the active draft by keyboard, moves between frames and clears on c
   await consentToHost(context, id, 'http://127.0.0.1/*');
   await useToolbar(context, page, id, async (popup) => {
     await popup.click('Enable on this site');
-    await expect.poll(popup.status).toContain('Enabled');
+    await expect.poll(popup.status).toContain('Checking as you write');
   });
   const draft = page.locator('#draft');
   await draft.fill('I will recieve the packege tomorrow.');

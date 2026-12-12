@@ -10,6 +10,7 @@ import { ConfigError, options, providerSettings, type Mode } from './config';
 import { corpusVersion, loadCorpus } from './corpus';
 import {
   runHarper,
+  runOnDevice,
   runLanguageTool,
   runModel,
   scoreInline,
@@ -20,6 +21,8 @@ import {
   languageToolServer,
   languageToolVersion,
 } from './languagetool';
+import { loadGrammarEngine } from './grammar';
+import { defaultWritingStyle } from '../src/settings/style';
 import { markdown, summarize, type Result, type Summary } from './report';
 
 const root = new URL('../', import.meta.url);
@@ -77,7 +80,7 @@ async function main() {
   const config = options();
   if (config.help) {
     console.log(
-      'bun run eval [--split dev|holdout] [--mode harper-only|model-only|hybrid|languagetool|all] [--label NAME] [--repeat 1-3] [--probe] [--skip-missing-key]',
+      'bun run eval [--split dev|holdout] [--mode harper-only|on-device|model-only|hybrid|languagetool|all] [--style natural|professional|friendly|concise|academic] [--label NAME] [--repeat 1-3] [--probe] [--skip-missing-key]',
     );
     return;
   }
@@ -112,6 +115,11 @@ async function main() {
       return;
     }
   }
+  const grammar = config.modes.some(
+    (mode) => mode === 'on-device' || mode === 'hybrid',
+  )
+    ? await loadGrammarEngine()
+    : undefined;
   const { items, sha256 } = await loadCorpus(config.split);
   const label =
     config.label ??
@@ -119,7 +127,8 @@ async function main() {
       config.split,
       languageTool
         ? `languagetool-${languageToolVersion.replaceAll('.', '-')}`
-        : (target?.profile.apiFormat ?? 'harper'),
+        : (target?.profile.apiFormat ?? (grammar ? 'on-device' : 'harper')),
+      config.style === defaultWritingStyle ? undefined : config.style,
       target?.profile.model.toLowerCase().replace(/[^a-z\d-]+/gu, '-'),
       `p${checkPromptVersion}`,
     ]
@@ -151,6 +160,7 @@ async function main() {
       localDictionarySize: 0,
       requestConcurrency: 1,
       categories: 'all',
+      style: config.style,
     },
     runs: [] as {
       round: number;
@@ -167,34 +177,45 @@ async function main() {
     );
     const draftResults = [];
     for (const item of items) {
-      const local =
-        !item.rewrite &&
-        config.modes.some((mode) => mode === 'harper-only' || mode === 'hybrid')
+      const harper =
+        !item.rewrite && rows.has('harper-only')
           ? await runHarper(item)
+          : undefined;
+      const onDevice =
+        !item.rewrite && grammar
+          ? await runOnDevice(item, grammar, config.style)
           : undefined;
       const rules =
         !item.rewrite && languageTool
           ? await runLanguageTool(item, languageTool)
           : undefined;
-      const model = target ? await runModel(item, target, round) : undefined;
+      const model = target
+        ? await runModel(item, target, round, config.style)
+        : undefined;
       if (model?.error === 'auth' || model?.error === 'model-unavailable')
         throw new ConfigError(
           `Provider rejected the evaluation request (${model.error}).`,
         );
       for (const [mode, results] of rows) {
-        const localMs = mode === 'model-only' ? undefined : local?.ms;
-        const includedModel = mode === 'harper-only' ? undefined : model;
+        const local =
+          mode === 'harper-only'
+            ? harper
+            : mode === 'model-only'
+              ? undefined
+              : onDevice;
+        const includedModel =
+          mode === 'model-only' || mode === 'hybrid' ? model : undefined;
         const inline = item.rewrite
           ? undefined
           : scoreInline(
               item,
-              rules?.candidates ??
-                (localMs === undefined ? [] : (local?.candidates ?? [])),
+              rules?.candidates ?? local?.candidates ?? [],
               includedModel?.candidates ?? [],
             );
         results.push({
           item,
-          localMs,
+          localMs: local?.ms,
+          uncertain: onDevice?.uncertain.length,
           languageToolMs: rules?.ms,
           model: includedModel,
           inline,

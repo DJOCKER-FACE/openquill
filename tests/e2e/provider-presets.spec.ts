@@ -44,7 +44,7 @@ for (const scenario of [
       await consentToHost(context, id, 'http://127.0.0.1/*');
       await expect(options.locator('.options')).toHaveCSS(
         'color',
-        'rgb(234, 241, 236)',
+        'rgb(238, 240, 245)',
       );
       await expect(
         options.getByLabel('Provider preset').locator('option'),

@@ -78,11 +78,46 @@ export function mergeReview(
   );
 }
 
-export function shiftCandidates(
-  candidates: readonly SuggestionCandidate[],
-  edit: FieldEdit,
-  after: FieldSnapshot,
-): SuggestionCandidate[] {
+type TextChange = Pick<FieldEdit, 'start' | 'end' | 'original' | 'replacement'>;
+
+/** The single edit that turns one version of the draft into the next. */
+export function textChange(before: string, after: string): TextChange {
+  const limit = Math.min(before.length, after.length);
+  let start = 0;
+  while (start < limit && before[start] === after[start]) start++;
+  let tail = 0;
+  while (
+    tail < limit - start &&
+    before[before.length - 1 - tail] === after[after.length - 1 - tail]
+  )
+    tail++;
+  return {
+    start,
+    end: before.length - tail,
+    original: before.slice(start, before.length - tail),
+    replacement: after.slice(start, after.length - tail),
+  };
+}
+
+/** Carry suggestions along while the writer types elsewhere, dropping any whose word changed. */
+export function followCandidates<T extends SuggestionCandidate>(
+  candidates: readonly T[],
+  change: TextChange,
+  after: string,
+): T[] {
+  const joined = (offset: number) =>
+    /[\p{L}\p{N}'’]$/u.test(after.slice(0, offset)) &&
+    /^[\p{L}\p{N}'’]/u.test(after.slice(offset));
+  return shiftCandidates(candidates, change, { text: after }).filter(
+    ({ start, end }) => start === end || (!joined(start) && !joined(end)),
+  );
+}
+
+export function shiftCandidates<T extends SuggestionCandidate>(
+  candidates: readonly T[],
+  edit: TextChange,
+  after: Pick<FieldSnapshot, 'text'>,
+): T[] {
   const delta = edit.replacement.length - edit.original.length;
   return candidates.flatMap((candidate) => {
     if (candidate.start < edit.end && edit.start < candidate.end) return [];

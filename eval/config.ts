@@ -1,8 +1,18 @@
 import { parseArgs } from 'node:util';
 import { isApiFormat, parseDestination } from '../src/providers/profiles';
+import {
+  defaultWritingStyle,
+  isWritingStyle,
+  writingStyles,
+} from '../src/settings/style';
 import type { Split } from './corpus';
 
-const standardModes = ['harper-only', 'model-only', 'hybrid'] as const;
+const standardModes = [
+  'harper-only',
+  'on-device',
+  'model-only',
+  'hybrid',
+] as const;
 const modes = [...standardModes, 'languagetool'] as const;
 export type Mode = (typeof modes)[number];
 
@@ -13,6 +23,7 @@ export function options() {
     options: {
       split: { type: 'string', default: 'dev' },
       mode: { type: 'string', default: 'harper-only' },
+      style: { type: 'string', default: defaultWritingStyle },
       label: { type: 'string' },
       repeat: { type: 'string', default: '1' },
       probe: { type: 'boolean' },
@@ -24,7 +35,11 @@ export function options() {
     throw new ConfigError('Choose --split dev or --split holdout.');
   if (values.mode !== 'all' && !modes.some((mode) => mode === values.mode))
     throw new ConfigError(
-      'Choose --mode harper-only, model-only, hybrid, languagetool, or all.',
+      'Choose --mode harper-only, on-device, model-only, hybrid, languagetool, or all.',
+    );
+  if (!isWritingStyle(values.style))
+    throw new ConfigError(
+      `Choose --style ${Object.keys(writingStyles).join(', ')}.`,
     );
   if (
     values.label !== undefined &&
@@ -40,6 +55,7 @@ export function options() {
   return {
     split: values.split as Split,
     modes: selectedModes,
+    style: values.style,
     label: values.label,
     repeats: Number(values.repeat),
     probe: values.probe,

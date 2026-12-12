@@ -1,4 +1,5 @@
 import { isRecord } from '../messages';
+import { writingStyles } from '../settings/style';
 import type { CheckResult } from '../suggestions/model';
 import { anthropicBody, anthropicContent, anthropicHeaders } from './anthropic';
 import { failure, requestJson, type ProviderFetch } from './http';
@@ -113,13 +114,17 @@ export function createProvider(
       rewrite: rewriteSchema,
       tone_summary: toneSummarySchema,
     }[name];
-    const instruction =
+    const task =
       'operation' in input
         ? rewritePrompt(input.operation)
         : name === 'tone_summary'
           ? toneSummaryPrompt
           : checkPrompt;
-    const system = `${instruction}\nJSON Schema: ${JSON.stringify(schema)}`;
+    const style =
+      'style' in input && input.style
+        ? `\nThe writer chose the ${writingStyles[input.style].label.toLowerCase()} style. ${writingStyles[input.style].guidance} Correctness and the writer’s meaning come first.`
+        : '';
+    const system = `${task}${style}\nJSON Schema: ${JSON.stringify(schema)}`;
     const user = JSON.stringify(input);
     async function requestCompletion(
       format: OutputFormat,

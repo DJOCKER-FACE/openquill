@@ -13,9 +13,13 @@ import type { createContextCache } from './cache';
 import {
   chunkPriority,
   contextualChunks,
+  sentenceChunks,
   editedOffset,
   type ContextChunk,
 } from './chunks';
+
+/** A focused check waits for a longer pause, so it rarely runs on a sentence still being written. */
+const pauses = { all: 650, uncertain: 1200 };
 
 export function createContextReview(
   cache: ReturnType<typeof createContextCache>,
@@ -34,6 +38,9 @@ export function createContextReview(
   let timer: ReturnType<typeof setTimeout> | undefined;
   let running: AbortController | undefined;
   let paused = false;
+  /** What the bundled model said about the current draft. */
+  let localVerdict:
+    { snapshot: FieldSnapshot; uncertain?: TextRange[] } | undefined;
 
   function schedule() {
     clearTimeout(timer);
@@ -49,11 +56,17 @@ export function createContextReview(
       return;
     const target = snapshot;
     const settings = preferences;
+    const focused = settings.modelChecks === 'uncertain';
+    // The bundled model goes first. Without its verdict there is nothing to ask about yet.
+    if (focused && localVerdict?.snapshot !== target) return;
+    const uncertain = focused ? localVerdict?.uncertain : undefined;
     const { token, profile } = provider;
     const controller = new AbortController();
     running = controller;
     const current = () => !controller.signal.aborted && !signal.aborted;
-    const chunks = contextualChunks(target);
+    const chunks = uncertain
+      ? sentenceChunks(target, uncertain)
+      : contextualChunks(target);
     const prioritized = chunkPriority(
       chunks,
       anchor,
@@ -96,11 +109,17 @@ export function createContextReview(
         settings.dictionary,
         checkSchemaVersion,
         checkPromptVersion,
+        settings.style,
         chunk.text,
-        chunk.before,
-        chunk.after,
-        chunk.leftBoundary,
-        chunk.rightBoundary,
+        // A sentence check keeps its answer when only the text around it changes.
+        ...(uncertain
+          ? []
+          : [
+              chunk.before,
+              chunk.after,
+              chunk.leftBoundary,
+              chunk.rightBoundary,
+            ]),
       ]);
       const cached = cache.get(key);
       if (!cached) return [{ chunk, key }];
@@ -112,7 +131,8 @@ export function createContextReview(
       results,
       queue.length ? 'Checking contextual suggestions…' : '',
     );
-    if (queue.length) timer = setTimeout(() => void run(), 650);
+    if (queue.length)
+      timer = setTimeout(() => void run(), pauses[settings.modelChecks]);
 
     async function run() {
       for (const { chunk, key } of queue) {
@@ -140,6 +160,7 @@ export function createContextReview(
                     before: chunk.before,
                     after: chunk.after,
                     dialect: settings.dialect,
+                    style: settings.style,
                     categories: suggestionCategories,
                   },
                 },
@@ -212,6 +233,11 @@ export function createContextReview(
         anchor = editedOffset(snapshot.text, next.text, anchor);
       snapshot = next;
       schedule();
+    },
+    setUncertain(target: FieldSnapshot, uncertain?: TextRange[]) {
+      if (!snapshot || !sameTarget(snapshot, target)) return;
+      localVerdict = { snapshot, uncertain };
+      if (preferences?.modelChecks === 'uncertain') schedule();
     },
     setPreferences(next: LocalPreferences) {
       if (JSON.stringify(preferences) === JSON.stringify(next)) return;

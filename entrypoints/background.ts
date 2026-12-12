@@ -1,4 +1,6 @@
 import { parseRequest, type Response } from '../src/messages';
+import { checkGrammar } from '../src/grammar/client';
+import { combineSuggestions } from '../src/local/combine';
 import { checkLocally } from '../src/local/harper';
 import { parseLocalRequest, type LocalResponse } from '../src/local/messages';
 import {
@@ -6,10 +8,20 @@ import {
   pastedReviewKey,
   readLocalPreferences,
 } from '../src/settings/local';
+import { checkStyle } from '../src/local/style';
+import type { LocalPreferences } from '../src/settings/local';
 import { readSettings } from '../src/settings/storage';
 import { createSiteLifecycle } from '../src/sites/lifecycle';
 import { installProviderBroker } from '../src/providers/broker';
 import { installReviewPanel } from '../src/panel/background';
+
+/** The instant checks: phrase rules for the chosen style, then the word checker. */
+async function checkQuickly(text: string, preferences: LocalPreferences) {
+  return combineSuggestions(
+    checkStyle(text, preferences.style),
+    await checkLocally(text, preferences),
+  );
+}
 
 export default defineBackground(() => {
   const lifecycle = createSiteLifecycle();
@@ -19,17 +31,30 @@ export default defineBackground(() => {
     if (sender.id !== chrome.runtime.id) return;
     const local = parseLocalRequest(message);
     if (local) {
-      const fromOptions = sender.url === chrome.runtime.getURL('options.html');
+      const fromOptions =
+        sender.url === chrome.runtime.getURL('options.html') ||
+        sender.url === chrome.runtime.getURL('popup.html');
       void (async (): Promise<LocalResponse | undefined> => {
         if (local.type === 'local-check') {
           if (!(await lifecycle.isAuthorized(sender))) return;
           const preferences = await readLocalPreferences();
-          const suggestions = await checkLocally(
+          const suggestions = await checkQuickly(
             local.payload.text,
             preferences,
           );
           if (await lifecycle.isAuthorized(sender))
             return { version: 1, type: 'local-result', payload: suggestions };
+          return;
+        }
+        if (local.type === 'grammar-check') {
+          if (!(await lifecycle.isAuthorized(sender))) return;
+          const { style } = await readLocalPreferences();
+          const result = await checkGrammar({
+            text: local.payload.text,
+            style,
+          });
+          if (result && (await lifecycle.isAuthorized(sender)))
+            return { version: 1, type: 'grammar-result', payload: result };
           return;
         }
         if (local.type === 'pasted-check') {
@@ -39,12 +64,20 @@ export default defineBackground(() => {
               pastedReviewKey
             ] === true && !(await readSettings()).paused;
           if (!(await enabled())) return;
-          const suggestions = await checkLocally(
-            local.payload.text,
-            await readLocalPreferences(),
-          );
+          const preferences = await readLocalPreferences();
+          const { text } = local.payload;
+          const [quick, grammar] = await Promise.all([
+            checkQuickly(text, preferences),
+            checkGrammar({ text, style: preferences.style }).catch(
+              () => undefined,
+            ),
+          ]);
           if (await enabled())
-            return { version: 1, type: 'local-result', payload: suggestions };
+            return {
+              version: 1,
+              type: 'local-result',
+              payload: combineSuggestions(grammar?.suggestions ?? [], quick),
+            };
           return;
         }
         if (
@@ -56,8 +89,8 @@ export default defineBackground(() => {
           return;
         return lifecycle.enqueue(async () => {
           const preferences = await readLocalPreferences();
-          if (local.type === 'local-dialect')
-            preferences.dialect = local.payload.dialect;
+          if (local.type === 'local-settings')
+            Object.assign(preferences, local.payload);
           if (local.type === 'dictionary-word') {
             const { word, add } = local.payload;
             const words = new Set(preferences.dictionary);

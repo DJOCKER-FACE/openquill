@@ -7,6 +7,7 @@ import {
 } from 'harper.js';
 import type { LocalPreferences } from '../settings/local';
 import { convertHarperFindings, type HarperFinding } from './convert';
+import { chooseSpelling } from './spelling';
 
 async function createLinter(binary: BinaryModule, dialect: Dialect) {
   const linter = new LocalLinter({ binary, dialect });
@@ -24,7 +25,10 @@ export function createHarperChecker(loadBinary: () => BinaryModule) {
   const linters = new Map<Dialect, Promise<LocalLinter>>();
   let binary: BinaryModule | undefined;
 
-  return async (text: string, preferences: LocalPreferences) => {
+  return async (
+    text: string,
+    preferences: Pick<LocalPreferences, 'dialect' | 'dictionary'>,
+  ) => {
     const dialect =
       preferences.dialect === 'en-GB' ? Dialect.British : Dialect.American;
     let linter = linters.get(dialect);
@@ -41,13 +45,26 @@ export function createHarperChecker(loadBinary: () => BinaryModule) {
         const suggestions = lint.suggestions();
         const span = lint.span();
         try {
-          const [suggestion] = suggestions;
+          const kind = lint.lint_kind();
+          const original = lint.get_problem_text();
+          const spelling =
+            kind === 'Spelling' &&
+            chooseSpelling(
+              original,
+              suggestions.map((item) => item.get_replacement_text()),
+            );
+          const [suggestion] =
+            kind === 'Spelling'
+              ? suggestions.filter(
+                  (item) => item.get_replacement_text() === spelling,
+                )
+              : suggestions;
           if (suggestion) {
             findings.push({
               start: span.start,
               end: span.end,
-              kind: lint.lint_kind(),
-              original: lint.get_problem_text(),
+              kind,
+              original,
               reason: lint.message(),
               replacement: suggestion.get_replacement_text(),
               insertAfter: suggestion.kind() === SuggestionKind.InsertAfter,

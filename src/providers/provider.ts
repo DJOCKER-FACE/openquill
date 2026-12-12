@@ -3,6 +3,7 @@ import type {
   RewriteResult,
   SuggestionCategory,
 } from '../suggestions/model';
+import type { WritingStyle } from '../settings/style';
 import type { OutputFormat } from './profiles';
 
 export type Dialect = 'en-US' | 'en-GB';
@@ -10,6 +11,7 @@ export type Dialect = 'en-US' | 'en-GB';
 export type CheckInput = Readonly<{
   text: string;
   dialect: Dialect;
+  style?: WritingStyle;
   categories: readonly SuggestionCategory[];
   before?: string;
   after?: string;
@@ -18,6 +20,7 @@ export type CheckInput = Readonly<{
 export type RewriteInput = Readonly<{
   text: string;
   dialect: Dialect;
+  style?: WritingStyle;
   operation: 'improve' | 'shorten' | 'expand' | 'change-tone';
   tone?: string;
 }>;

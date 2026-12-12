@@ -28,7 +28,7 @@ test('grants one site, reconciles pause and disable, and tears down after revoca
   await expect(page.locator(agent)).toHaveCount(0);
   await useToolbar(context, page, id, async (popup) => {
     await popup.click('Enable on this site');
-    await expect.poll(popup.status).toContain('Enabled');
+    await expect.poll(popup.status).toContain('Checking as you write');
   });
   await expect(page.locator(agent)).toHaveCount(1);
   expect(

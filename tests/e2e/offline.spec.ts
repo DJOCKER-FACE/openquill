@@ -24,9 +24,9 @@ test('checks a cold worker offline, honors dialect and persists dictionary chang
     const draft = page.locator('#draft');
     const marks = () =>
       world.overlay((root) => root.querySelectorAll('.mark.spelling').length);
-    await draft.fill('The quorvex is here.');
+    await draft.fill('The reviewr is here.');
     await page.keyboard.press('End');
-    await expect(draft).toHaveValue('The quorvex is here.');
+    await expect(draft).toHaveValue('The reviewr is here.');
     await expect.poll(marks, { timeout: 10000 }).toBe(1);
     await page.keyboard.press('Alt+ArrowDown');
     await page.keyboard.press('Enter');
@@ -34,7 +34,7 @@ test('checks a cold worker offline, honors dialect and persists dictionary chang
       .poll(() =>
         world.overlay((root) => root.querySelector('del')?.textContent),
       )
-      .toBe('quorvex');
+      .toBe('reviewr');
     await world.overlay((root) => {
       [...root.querySelectorAll('button')]
         .find((button) => button.textContent === 'Add to dictionary')
@@ -45,15 +45,15 @@ test('checks a cold worker offline, honors dialect and persists dictionary chang
     const options = await context.newPage();
     await options.goto(`chrome-extension://${id}/options.html`);
     await expect(
-      options.getByRole('button', { name: 'Remove quorvex' }),
+      options.getByRole('button', { name: 'Remove reviewr' }),
     ).toBeVisible();
     await options.reload();
     await expect(
-      options.getByRole('button', { name: 'Remove quorvex' }),
+      options.getByRole('button', { name: 'Remove reviewr' }),
     ).toBeVisible();
-    await options.getByRole('button', { name: 'Remove quorvex' }).click();
+    await options.getByRole('button', { name: 'Remove reviewr' }).click();
     await expect(
-      options.getByRole('button', { name: 'Remove quorvex' }),
+      options.getByRole('button', { name: 'Remove reviewr' }),
     ).toHaveCount(0);
     await page.bringToFront();
     await draft.focus();
@@ -76,7 +76,7 @@ test('checks a cold worker offline, honors dialect and persists dictionary chang
     await draft.focus();
     await expect.poll(marks).toBe(0);
     // Both expected marks are on the unfamiliar words in this revision.
-    await draft.fill('The colour of quorvex and zorbix is blue.');
+    await draft.fill('The colour of reviewr and plannr is blue.');
     await expect.poll(marks).toBe(2);
     await page.keyboard.press('Alt+ArrowDown');
     await page.keyboard.press('Enter');
@@ -84,7 +84,7 @@ test('checks a cold worker offline, honors dialect and persists dictionary chang
       .poll(() =>
         world.overlay((root) => root.querySelector('del')?.textContent),
       )
-      .toBe('quorvex');
+      .toBe('reviewr');
     expect(outgoing).toEqual([]);
   } finally {
     await context.setOffline(false);
@@ -101,7 +101,7 @@ test('discards delayed offline findings after a revision change and frame handof
   await consentToHost(context, id, 'http://127.0.0.1/*');
   await useToolbar(context, page, id, async (popup) => {
     await popup.click('Enable on this site');
-    await expect.poll(popup.status).toContain('Enabled');
+    await expect.poll(popup.status).toContain('Checking as you write');
   });
   const frame = page.frame({ name: 'same-origin' })!;
   const main = await getSiteWorld(page, id);
@@ -114,7 +114,7 @@ test('discards delayed offline findings after a revision change and frame handof
       globalThis.heldOfflineReplies = held;
       chrome.runtime.sendMessage = (message, ...args) => {
         const response = send(message, ...args);
-        if (message?.type !== 'local-check' || !message.payload.text.includes('quorvex')) return response;
+        if (message?.type !== 'local-check' || !message.payload.text.includes('reviewr')) return response;
         return response.then(result => new Promise(resolve => {
           held.count++;
           held.release = () => resolve(result);
@@ -126,9 +126,9 @@ test('discards delayed offline findings after a revision change and frame handof
     const release = () =>
       main.evaluate('globalThis.heldOfflineReplies.release()');
     const draft = page.locator('#draft');
-    await draft.fill('The quorvex is here.');
+    await draft.fill('The reviewr is here.');
     await expect.poll(heldCount).toBe(1);
-    await draft.fill('The zorbix is here.');
+    await draft.fill('The plannr is here.');
     await release();
     await expect
       .poll(() => main.overlay((root) => root.querySelectorAll('.mark').length))
@@ -139,13 +139,13 @@ test('discards delayed offline findings after a revision change and frame handof
       .poll(() =>
         main.overlay((root) => root.querySelector('del')?.textContent),
       )
-      .toBe('zorbix');
+      .toBe('plannr');
 
-    await draft.fill('The quorvex is here again.');
+    await draft.fill('The reviewr is here again.');
     await expect.poll(heldCount).toBe(2);
     await frame
       .getByRole('textbox', { name: 'Frame draft' })
-      .fill('The zorbix moved.');
+      .fill('The plannr moved.');
     await expect
       .poll(() =>
         main.evaluate('globalThis.openQuillSiteAgent.readField().kind'),

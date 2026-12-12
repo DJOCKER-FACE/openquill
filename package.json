@@ -1,6 +1,6 @@
 {
   "name": "openquill",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -24,6 +24,7 @@
   },
   "dependencies": {
     "harper.js": "3.2.0",
+    "onnxruntime-web": "1.23.2",
     "preact": "^10.29.0"
   },
   "devDependencies": {

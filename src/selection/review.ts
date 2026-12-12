@@ -17,7 +17,10 @@ import {
 } from '../providers/client';
 import type { FrameProviderState } from '../providers/messages';
 import { rewriteLimit, type RewriteInput } from '../providers/provider';
-import type { LocalPreferences } from '../settings/local';
+import {
+  defaultLocalPreferences,
+  type LocalPreferences,
+} from '../settings/local';
 import { sameTarget } from '../suggestions/review';
 
 type Operation = RewriteInput['operation'];
@@ -44,6 +47,8 @@ export type SelectionView = {
     }
 );
 
+type WritingPreferences = Pick<LocalPreferences, 'dialect' | 'style'>;
+
 export function createSelectionReview({
   read,
   render,
@@ -64,7 +69,7 @@ export function createSelectionReview({
   signal: AbortSignal;
 }) {
   let provider: FrameProviderState | undefined;
-  let dialect: LocalPreferences['dialect'] = 'en-US';
+  let { dialect, style }: WritingPreferences = defaultLocalPreferences;
   let session:
     | {
         target: Omit<FieldEdit, 'replacement' | 'selection'> & {
@@ -192,7 +197,13 @@ export function createSelectionReview({
               jobId,
               fieldId: target.fieldId,
               token: saved.token,
-              input: { text: original, dialect, ...action },
+              input: {
+                text: original,
+                dialect,
+                // A requested tone overrides the everyday style.
+                ...(action.operation !== 'change-tone' && { style }),
+                ...action,
+              },
             },
           }),
           AbortSignal.any([controller.signal, timeout]),
@@ -275,9 +286,9 @@ export function createSelectionReview({
       clear();
       refresh();
     },
-    setDialect(next: LocalPreferences['dialect']) {
-      if (dialect === next) return;
-      dialect = next;
+    setPreferences(next: WritingPreferences) {
+      if (dialect === next.dialect && style === next.style) return;
+      ({ dialect, style } = next);
       clear();
       refresh();
     },

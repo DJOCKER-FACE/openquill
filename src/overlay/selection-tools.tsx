@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
 import { selectionDiff } from '../selection/diff';
 import type { SelectionView } from '../selection/review';
+import { Icon } from '../ui/icons';
 import { toneLimit } from '../providers/provider';
 
 const tones = ['Formal', 'Friendly', 'Confident', 'Concise', 'Custom'];
@@ -74,11 +75,11 @@ export function SelectionTools({ view }: { view: SelectionView }) {
             </h2>
             <button
               type="button"
-              class="close"
+              class="icon close"
               aria-label="Close rewrite"
               onClick={view.cancel}
             >
-              ×
+              <Icon name="close" size={16} />
             </button>
           </header>
           {view.mode === 'tone' && (
@@ -116,15 +117,15 @@ export function SelectionTools({ view }: { view: SelectionView }) {
                 Send selection to {view.destination}
               </p>
               <div class="actions">
-                <button class="action" type="button" onClick={view.cancel}>
-                  Cancel
-                </button>
                 <button
                   class="action primary"
                   type="submit"
                   disabled={tone === 'Custom' && !custom.trim()}
                 >
                   Preview
+                </button>
+                <button class="action" type="button" onClick={view.cancel}>
+                  Cancel
                 </button>
               </div>
             </form>
@@ -143,15 +144,15 @@ export function SelectionTools({ view }: { view: SelectionView }) {
             <>
               <p role="status">{view.message}</p>
               <div class="actions">
-                <button class="action" type="button" onClick={view.cancel}>
-                  Cancel
-                </button>
                 <button
                   class="action primary"
                   type="button"
                   onClick={view.retry}
                 >
                   Retry
+                </button>
+                <button class="action" type="button" onClick={view.cancel}>
+                  Cancel
                 </button>
               </div>
             </>
@@ -187,9 +188,16 @@ function Preview({
       )}
       {view.message && <p role="status">{view.message}</p>}
       <div class="actions">
-        <button class="action" type="button" onClick={view.cancel}>
-          Cancel
-        </button>
+        {view.apply && (
+          <button
+            class="action primary"
+            type="button"
+            disabled={view.busy}
+            onClick={view.apply}
+          >
+            Apply
+          </button>
+        )}
         <button
           class="action"
           type="button"
@@ -206,16 +214,9 @@ function Preview({
         >
           Copy
         </button>
-        {view.apply && (
-          <button
-            class="action primary"
-            type="button"
-            disabled={view.busy}
-            onClick={view.apply}
-          >
-            Apply
-          </button>
-        )}
+        <button class="action" type="button" onClick={view.cancel}>
+          Cancel
+        </button>
       </div>
     </>
   );

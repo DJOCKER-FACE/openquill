@@ -17,6 +17,8 @@ export type Result = {
   inline?: InlineResult;
   localMs?: number;
   languageToolMs?: number;
+  /** How many sentences the on-device model would pass on to a connected model. */
+  uncertain?: number;
   model?: ModelRun;
 };
 
@@ -77,6 +79,10 @@ export function summarize(
   return {
     mode,
     ...coverage(inlineRows),
+    uncertainItems:
+      mode === 'on-device'
+        ? inlineRows.filter((row) => row.uncertain).length
+        : undefined,
     f05Interval: bootstrapF05(scoresByItem),
     f05DeltaFromHarper: baseline
       ? bootstrapF05(
@@ -221,7 +227,7 @@ export function markdown({ configuration, runs }: Report) {
     '| --- | --- | --- | --- | --- | --- | --- | --- | --- |',
     ...rows.map(
       ({ round, mode, correctness, lenient, clean, latency }) =>
-        `| ${round} | ${mode} | ${correctness.tp}/${correctness.fp}/${correctness.fn} | ${percent(correctness.precision)} | ${percent(correctness.recall)} | ${percent(correctness.f05)} | ${percent(lenient.f05)} | ${clean.flagged}/${clean.items} (${percent(clean.rate)}) | ${p50p95(latency.languageTool?.warm ?? (mode === 'harper-only' ? latency.local.warm : latency.live))} |`,
+        `| ${round} | ${mode} | ${correctness.tp}/${correctness.fp}/${correctness.fn} | ${percent(correctness.precision)} | ${percent(correctness.recall)} | ${percent(correctness.f05)} | ${percent(lenient.f05)} | ${clean.flagged}/${clean.items} (${percent(clean.rate)}) | ${p50p95(latency.languageTool?.warm ?? (mode === 'harper-only' || mode === 'on-device' ? latency.local.warm : latency.live))} |`,
     ),
     '',
     ...runs.flatMap(({ round, transport, multilingual }) =>

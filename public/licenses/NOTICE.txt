@@ -5,3 +5,20 @@ Source: https://github.com/Automattic/harper
 
 Harper includes fflate, distributed under the MIT license. See fflate.txt.
 Source: https://github.com/101arrowz/fflate
+
+OpenQuill bundles the GECToR grammar model (gector-base-2020) and its verb form list.
+Kostiantyn Omelianchuk, Vitaliy Atrasevych, Artem Chernodub and Oleksandr Skurzhanskyi,
+"GECToR - Grammatical Error Correction: Tag, Not Rewrite", 2020.
+Licensed under Apache License 2.0. The license text is the same as in Harper.txt.
+Changes: converted to ONNX, quantized to 8-bit integers, split into parts, and the
+label, tokenizer and verb tables combined into one compressed file.
+Source: https://github.com/grammarly/gector
+Converted weights: https://huggingface.co/Meyssa/gector-base-2020
+
+The model builds on RoBERTa and its tokenizer from fairseq, distributed under the MIT
+license. See fairseq.txt.
+Source: https://github.com/facebookresearch/fairseq
+
+OpenQuill bundles ONNX Runtime Web 1.23.2, distributed under the MIT license.
+See onnxruntime.txt.
+Source: https://github.com/microsoft/onnxruntime

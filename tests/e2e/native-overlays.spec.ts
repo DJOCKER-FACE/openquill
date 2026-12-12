@@ -1,5 +1,5 @@
 import { presentReview } from './native-review';
-import { getSiteWorld } from './site-world';
+import { getSiteWorld, tabTo } from './site-world';
 import { expect, test } from './support';
 import { consentToHost, useToolbar } from './toolbar';
 
@@ -229,9 +229,7 @@ test('tracks RTL, zoom, typography and keyboard review with focus restoration', 
     ).toEqual([1, 4, 'backward']);
     await page.keyboard.press('Alt+ArrowDown');
     await page.keyboard.press('Space');
-    await page.keyboard.press('Tab');
-    await page.keyboard.press('Tab');
-    expect(await focus()).toBe('Dismiss');
+    await tabTo(page, world, 'Dismiss');
     await page.keyboard.press('Enter');
     await expect(draft).toBeFocused();
     await expect(draft).toHaveValue(text);

@@ -114,8 +114,8 @@ test('requires live consent, keeps local marks and discards old responses after 
             spelling: root.querySelectorAll('.mark.spelling').length,
           }))
         )?.[category];
-      const first = 'Wait for the quorvex in order to begin.';
-      const later = 'Wait for the zorbix in order to finish.';
+      const first = 'Wait for the reviewr before it begins.';
+      const later = 'Wait for the plannr before it ends.';
       await draft.fill(first);
       await expect.poll(() => marks('spelling')).toBe(1);
       await page.waitForTimeout(750);
@@ -136,7 +136,7 @@ test('requires live consent, keeps local marks and discards old responses after 
       await expect.poll(() => pending.has(first)).toBe(true);
       await expect.poll(() => marks('spelling')).toBe(1);
       const reply = (text: string) => {
-        const original = 'in order to';
+        const original = 'before it';
         const start = text.indexOf(original);
         const end = start + original.length;
         json(
@@ -148,7 +148,7 @@ test('requires live consent, keeps local marks and discards old responses after 
                   start,
                   end,
                   original,
-                  replacement: 'to',
+                  replacement: 'until it',
                   category: 'clarity',
                   reason: 'Use a shorter phrase.',
                   leftContext: text.slice(Math.max(0, start - 24), start),

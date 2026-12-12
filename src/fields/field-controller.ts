@@ -1,4 +1,9 @@
-import type { FieldAdapter, FieldEdit, FieldState } from './adapter';
+import type {
+  FieldAdapter,
+  FieldEdit,
+  FieldSnapshot,
+  FieldState,
+} from './adapter';
 import { closestComposed, deepActiveElement } from './dom-focus';
 import { copyPlainText } from './clipboard';
 import { inverseFieldEdit, planFieldEdit } from './field-edit';
@@ -22,9 +27,11 @@ import { createToneReview } from '../tone/review';
 import type { SuggestionCandidate } from '../suggestions/model';
 import type { PanelAction, PanelField } from '../panel/messages';
 import {
+  followCandidates,
   sameTarget,
   mergeReview,
   shiftCandidates,
+  textChange,
   type ReviewCandidate,
   type ReviewTarget,
 } from '../suggestions/review';
@@ -143,6 +150,7 @@ export function startFieldController(
       ? createNativeAdapter(control, id, ownsFocus, lifetime.signal)
       : createRichAdapter(control, id, ownsFocus, lifetime.signal, rules);
     let reviewed: ReviewTarget | undefined;
+    let reviewedText = '';
     let localCandidates: SuggestionCandidate[] = [];
     let contextualCandidates: ReviewCandidate[] = [];
     let dismissed: SuggestionCandidate[] = [];
@@ -232,6 +240,21 @@ export function startFieldController(
       );
     }
 
+    /** Keep suggestions for the parts of the draft that this change did not touch. */
+    function follow(snapshot: FieldSnapshot) {
+      const change = textChange(reviewedText, snapshot.text);
+      const carry = <T extends SuggestionCandidate>(items: readonly T[]) =>
+        followCandidates(items, change, snapshot.text);
+      reviewed = snapshot;
+      reviewedText = snapshot.text;
+      localCandidates = carry(localCandidates);
+      contextualCandidates = carry(contextualCandidates);
+      dismissed = carry(dismissed);
+      inverse = undefined;
+      updateReview();
+      review.finishEdit();
+    }
+
     function invalidate() {
       reviewed = undefined;
       localCandidates = [];
@@ -274,6 +297,7 @@ export function startFieldController(
         contextualCandidates = [];
       }
       reviewed = result.snapshot;
+      reviewedText = result.snapshot.text;
       dismissed = shiftCandidates(dismissed, edit, result.snapshot);
       inverse =
         !undo && result.method === 'fallback'
@@ -459,11 +483,16 @@ export function startFieldController(
         return false;
       if (!reviewed || !sameTarget(reviewed, live.snapshot)) dismissed = [];
       reviewed = { fieldId: target.fieldId, revision: target.revision };
+      reviewedText = live.snapshot.text;
       localCandidates = [...incoming];
       updateReview();
       return true;
     }
-    const local = createLocalReview(present, lifetime.signal);
+    const local = createLocalReview(
+      present,
+      (snapshot, uncertain) => contextual.setUncertain(snapshot, uncertain),
+      lifetime.signal,
+    );
     const contextual = createContextReview(
       cache,
       review.visibleRanges,
@@ -473,6 +502,7 @@ export function startFieldController(
           return;
         if (!reviewed || !sameTarget(reviewed, target)) localCandidates = [];
         reviewed = target;
+        reviewedText = live.snapshot.text;
         contextualCandidates = [...incoming];
         review.setProviderStatus(status);
         if (!editing) updateReview();
@@ -489,7 +519,7 @@ export function startFieldController(
         contextual.setPaused(selectionHolding || toneHolding);
       },
     });
-    let dialect = preferences?.dialect ?? defaultLocalPreferences.dialect;
+    let { dialect, style } = preferences ?? defaultLocalPreferences;
     function syncTone() {
       const live = watching && adapter.read();
       tone.update(
@@ -517,7 +547,7 @@ export function startFieldController(
     });
     if (preferences) local.setPreferences(preferences);
     if (preferences) contextual.setPreferences(preferences);
-    if (preferences) selection.setDialect(preferences.dialect);
+    if (preferences) selection.setPreferences(preferences);
     if (provider) contextual.setProvider(provider);
     if (provider) selection.setProvider(provider);
     const stop = adapter.observe((next) => {
@@ -529,7 +559,13 @@ export function startFieldController(
           (reviewed && !sameTarget(reviewed, next.snapshot)) ||
           (inverse && !sameTarget(inverse, next.snapshot)))
       ) {
-        invalidate();
+        if (
+          reviewed &&
+          next.kind === 'snapshot' &&
+          reviewed.fieldId === next.snapshot.fieldId
+        )
+          follow(next.snapshot);
+        else invalidate();
       }
       local.setSnapshot(next.kind === 'snapshot' ? next.snapshot : undefined);
       contextual.setSnapshot(
@@ -543,8 +579,8 @@ export function startFieldController(
     active = {
       control,
       setPreferences(next) {
-        if (dialect !== next.dialect) {
-          dialect = next.dialect;
+        if (dialect !== next.dialect || style !== next.style) {
+          ({ dialect, style } = next);
           reviewed = undefined;
           localCandidates = [];
           contextualCandidates = [];
@@ -554,7 +590,7 @@ export function startFieldController(
         }
         local.setPreferences(next);
         contextual.setPreferences(next);
-        selection.setDialect(next.dialect);
+        selection.setPreferences(next);
       },
       setProvider(next) {
         contextual.setProvider(next);

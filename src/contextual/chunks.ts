@@ -85,6 +85,38 @@ export function contextualChunks({
   return chunks;
 }
 
+/** Turn single sentences into chunks that carry the text around them as context. */
+export function sentenceChunks(
+  snapshot: FieldSnapshot,
+  ranges: readonly TextRange[],
+): ContextChunk[] {
+  const { text } = snapshot;
+  const segments = graphemes.segment(text);
+  const floor = (offset: number) =>
+    segments.containing(offset)?.index ?? offset;
+  const paragraphs = contextualChunks(snapshot);
+  return ranges.flatMap(({ start, end }) => {
+    const home = paragraphs.find(
+      (chunk) => chunk.start <= start && end <= chunk.end,
+    );
+    if (!home) return [];
+    const before = floor(Math.max(home.start, start - contextLimit));
+    const after = floor(Math.min(home.end, end + contextLimit));
+    return [
+      {
+        start,
+        end,
+        text: text.slice(start, end),
+        // Rounding down to a whole character can step just past the limit.
+        before: text.slice(before, start).slice(-contextLimit),
+        after: text.slice(end, after),
+        leftBoundary: before === home.start,
+        rightBoundary: after === home.end,
+      },
+    ];
+  });
+}
+
 export function editedOffset(before: string, after: string, fallback: number) {
   const limit = Math.min(before.length, after.length);
   let offset = 0;

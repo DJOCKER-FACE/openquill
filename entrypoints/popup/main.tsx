@@ -5,12 +5,21 @@ import type { Response, UiRequest } from '../../src/messages';
 import type { SiteStatus } from '../../src/sites/policy';
 import { sendProviderRequest } from '../../src/providers/client';
 import type { SiteProviderState } from '../../src/providers/messages';
+import { requestLocal } from '../../src/local/review';
+import type { LocalRequest } from '../../src/local/messages';
+import type { LocalPreferences } from '../../src/settings/local';
+import { Icon } from '../../src/ui/icons';
+import { Toggle } from '../../src/ui/toggle';
+import { WritingStylePicker } from '../../src/ui/writing-style';
 import '../../src/ui.css';
+import '../../src/ui/writing-style.css';
+import './popup.css';
 
 function Popup() {
   const [tabId, setTabId] = useState<number | undefined>();
   const [state, setState] = useState<SiteStatus>();
   const [provider, setProvider] = useState<SiteProviderState>();
+  const [preferences, setPreferences] = useState<LocalPreferences>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -34,6 +43,13 @@ function Popup() {
       );
   }
 
+  async function local(request: LocalRequest) {
+    const response = await requestLocal(request);
+    if (response?.type !== 'local-preferences')
+      throw new Error('Could not save your writing style. Try again.');
+    setPreferences(response.payload);
+  }
+
   function report(error: unknown) {
     setError(
       error instanceof Error ? error.message : 'Could not change site access.',
@@ -41,6 +57,9 @@ function Popup() {
   }
 
   useEffect(() => {
+    void local({ version: 1, type: 'local-preferences', payload: null }).catch(
+      report,
+    );
     void (async () => {
       const [tab] = await chrome.tabs.query({
         active: true,
@@ -125,63 +144,130 @@ function Popup() {
     }
   }
 
+  const destination =
+    provider?.profile && new URL(provider.profile.baseUrl).host;
   return (
     <main>
-      <h1>OpenQuill</h1>
+      <header>
+        <div class="brand">
+          <img src="/icon/48.png" alt="" />
+          <h1>OpenQuill</h1>
+        </div>
+        <button
+          class="quiet icon"
+          title="Open options"
+          aria-label="Open options"
+          onClick={() => void chrome.runtime.openOptionsPage()}
+        >
+          <Icon name="settings" size={20} />
+        </button>
+      </header>
+      {error && <p role="alert">{error}</p>}
       {state && (
-        <>
-          <p role="status">
-            {state.site
-              ? `${state.site.host} · ${state.enabled ? 'Enabled' : 'Disabled'}`
-              : 'Site access is unavailable on this page.'}
-            {state.paused && ' · Paused globally'}
-          </p>
+        <section class="card row" aria-label="This site">
+          <div>
+            <strong>{state.site?.host ?? 'This page'}</strong>
+            <p class="muted" role="status">
+              {!state.site
+                ? 'Site access is unavailable on this page.'
+                : state.paused
+                  ? 'Paused globally'
+                  : state.enabled
+                    ? 'Checking as you write'
+                    : 'Turned off'}
+            </p>
+          </div>
           {state.site && (
-            <button disabled={busy} onClick={() => void setSite()}>
-              {state.enabled ? 'Disable on this site' : 'Enable on this site'}
-            </button>
+            <Toggle
+              on={state.enabled && !state.paused}
+              label={
+                state.enabled ? 'Disable on this site' : 'Enable on this site'
+              }
+              disabled={busy}
+              onClick={() => void setSite()}
+            />
           )}
-          <button disabled={busy} onClick={() => void setPaused()}>
-            {state.paused ? 'Resume globally' : 'Pause globally'}
-          </button>
-        </>
+        </section>
       )}
+      <section class="card">
+        <WritingStylePicker
+          value={preferences?.style}
+          disabled={!preferences}
+          onPick={(style) =>
+            void local({
+              version: 1,
+              type: 'local-settings',
+              payload: { style },
+            }).catch(report)
+          }
+        />
+      </section>
       {state?.site &&
         provider?.origin === state.site.origin &&
-        provider.profile && (
-          <section class="popup-provider" aria-label="Live model checks">
-            <p>
-              <strong>
-                Live model checks {provider.live ? 'allowed' : 'off'}
-              </strong>
+        (provider.profile ? (
+          <section class="card" aria-label="Live model checks">
+            <div class="row">
+              <strong>Ask {provider.profile.name}</strong>
+              <Toggle
+                on={provider.live}
+                label={
+                  provider.live ? 'Turn off live checks' : 'Allow live checks'
+                }
+                disabled={
+                  busy || (!provider.live && (!state.enabled || state.paused))
+                }
+                onClick={() => void setLiveChecks()}
+              />
+            </div>
+            <p class="muted">
+              {preferences?.modelChecks === 'all'
+                ? 'Sends the text you write on this site to '
+                : 'Sends a sentence only when the on-device check is unsure, to '}
+              <code>{destination}</code>.
             </p>
-            <p>
-              Send eligible draft text from {provider.origin} to{' '}
-              <code>{provider.profile.baseUrl}</code>.
+          </section>
+        ) : (
+          <section class="card" aria-label="Live model checks">
+            <p class="muted">
+              Checking is free and stays on this device. Connect a model to
+              rewrite text and get a second opinion.
             </p>
             <button
-              disabled={
-                busy || (!provider.live && (!state.enabled || state.paused))
-              }
-              onClick={() => void setLiveChecks()}
+              class="link"
+              onClick={() => void chrome.runtime.openOptionsPage()}
             >
-              {provider.live ? 'Turn off live checks' : 'Allow live checks'}
+              Connect a model
             </button>
           </section>
+        ))}
+      <footer>
+        <button
+          class="primary"
+          disabled={tabId === undefined}
+          onClick={() => {
+            if (tabId !== undefined)
+              void openReviewPanel({ tabId }).then(
+                () => window.close(),
+                report,
+              );
+          }}
+        >
+          Open review
+        </button>
+        {state && (
+          <button
+            title={
+              state.paused
+                ? 'Start checking again on every enabled site'
+                : 'Stop checking on every site'
+            }
+            disabled={busy}
+            onClick={() => void setPaused()}
+          >
+            {state.paused ? 'Resume globally' : 'Pause globally'}
+          </button>
         )}
-      {error && <p role="alert">{error}</p>}
-      <button
-        disabled={tabId === undefined}
-        onClick={() => {
-          if (tabId !== undefined)
-            void openReviewPanel({ tabId }).then(() => window.close(), report);
-        }}
-      >
-        Open review
-      </button>
-      <button onClick={() => void chrome.runtime.openOptionsPage()}>
-        Open options
-      </button>
+      </footer>
     </main>
   );
 }

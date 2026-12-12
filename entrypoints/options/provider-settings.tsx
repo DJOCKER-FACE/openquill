@@ -194,11 +194,13 @@ export function ProviderSettings() {
 
   return (
     <section class="settings-panel" aria-labelledby="providers-heading">
-      <h2 id="providers-heading">Model providers</h2>
-      <p class="subtle">
-        Local checking is on-device. Allow live model checks separately for each
-        site in the extension popup.
-      </p>
+      <div class="panel-heading">
+        <h2 id="providers-heading">Your model</h2>
+        <p class="muted">
+          Optional. Connect one to rewrite selected text and to get a second
+          opinion on tricky sentences.
+        </p>
+      </div>
       {state.profiles.length > 0 && (
         <div class="settings-actions">
           {state.profiles.length > 1 || !previous ? (
@@ -335,12 +337,16 @@ export function ProviderSettings() {
           {keepKey &&
             !presets[draft.preset].keyRequired &&
             draft.apiKey !== '' && (
-              <button type="button" onClick={() => change({ apiKey: '' })}>
+              <button
+                type="button"
+                class="link"
+                onClick={() => change({ apiKey: '' })}
+              >
                 Clear saved key
               </button>
             )}
           {keepKey && draft.apiKey === '' && (
-            <p class="subtle">The saved key will be cleared when you save.</p>
+            <p class="muted">The saved key will be cleared when you save.</p>
           )}
           {destination && (
             <p class="destination">
@@ -349,14 +355,14 @@ export function ProviderSettings() {
             </p>
           )}
           {draft.preset === 'custom' && (
-            <p class="subtle">
+            <p class="muted">
               For a local server such as Ollama or LM Studio, choose
               OpenAI-compatible and enter its loopback API URL, including /v1 if
               the server uses it.
             </p>
           )}
           <div class="settings-actions">
-            <button class="primary-setting" type="submit">
+            <button class="primary" type="submit">
               Save profile
             </button>
             <button
@@ -368,6 +374,7 @@ export function ProviderSettings() {
             {previous && (
               <button
                 type="button"
+                class="quiet danger"
                 onClick={() => void updateProfile('provider-remove')}
               >
                 Remove profile

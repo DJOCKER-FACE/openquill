@@ -4,16 +4,20 @@ The versioned corpus has 160 synthetic US and UK English examples, split into 60
 
 Exact scores match the annotated span and accepted replacement. Lenient scores also accept a single edit that produces the same text. F₀.₅ weights precision more than recall. The clean-item false-positive rate counts clean drafts that received at least one suggestion. Warm latencies exclude extension messaging, debounce, and rendering.
 
-## Harper-only results
+## On-device results
 
-Harper 3.2.0 used the extension's default rules and an empty personal dictionary.
+`on-device` is what a new install runs: the phrase rules, Harper 3.2.0, and the bundled GECToR model, with the Natural style and an empty personal dictionary. `harper-only` is the OpenQuill 0.1.0 baseline.
 
-| Split   | Exact TP / FP / FN | Precision | Recall | Exact F₀.₅ | Lenient F₀.₅ | Clean items flagged | Warm p50 / p95 |
-| ------- | -----------------: | --------: | -----: | ---------: | -----------: | ------------------: | -------------: |
-| Dev     |         6 / 4 / 18 |     60.0% |  25.0% |      46.9% |        54.7% |       0 / 19 (0.0%) |      8 / 16 ms |
-| Holdout |        15 / 8 / 25 |     65.2% |  37.5% |      56.8% |        64.4% |       3 / 31 (9.7%) |      5 / 14 ms |
+| Split   | Mode        | Exact TP / FP / FN | Precision | Recall | Exact F₀.₅ | Lenient F₀.₅ | Clean items flagged | Warm p50 / p95 |
+| ------- | ----------- | -----------------: | --------: | -----: | ---------: | -----------: | ------------------: | -------------: |
+| Dev     | harper-only |         6 / 4 / 18 |     60.0% |  25.0% |      46.9% |        54.7% |       0 / 19 (0.0%) |      8 / 16 ms |
+| Dev     | on-device   |         18 / 2 / 6 |     90.0% |  75.0% |      86.5% |        91.3% |       0 / 19 (0.0%) |    81 / 144 ms |
+| Holdout | harper-only |        15 / 8 / 25 |     65.2% |  37.5% |      56.8% |        64.4% |       3 / 31 (9.7%) |      5 / 14 ms |
+| Holdout | on-device   |        34 / 12 / 6 |     73.9% |  85.0% |      75.9% |        80.4% |       2 / 31 (6.5%) |    95 / 183 ms |
 
-These are headless baseline measurements. Model quality and latency depend on the endpoint and model you test.
+The rules were tuned on dev, so the holdout row is the fair one. Its 95% bootstrap interval for F₀.₅ is 62.8% to 87.6%. On holdout the bundled model was unsure about 14 of 84 drafts, which is what it would pass on to a connected model. It matched only 3 of 16 optional style edits. Broader rewording is still a job for a connected model.
+
+These are headless measurements on one desktop CPU thread. Loading the model adds about 1.3 seconds to the first check.
 
 ## Run the benchmark
 
@@ -22,7 +26,7 @@ bun run eval --split dev --mode harper-only
 bun run eval --split holdout --mode harper-only
 ```
 
-To compare Harper-only, model-only, and hybrid runs, set the variables below and run `bun run eval --split dev --mode all`. Use `bun run eval --probe` to test the connection first.
+Use `--mode on-device` for the default checks, and `--style` to try another writing style. To compare every mode, including a connected model, set the variables below and run `bun run eval --split dev --mode all`. Use `bun run eval --probe` to test the connection first.
 
 | Variable                  | Value                                                                               |
 | ------------------------- | ----------------------------------------------------------------------------------- |

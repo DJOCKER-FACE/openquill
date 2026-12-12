@@ -10,3 +10,4 @@ eval/results/
 research/
 test-results/
 *.crx
+.model/

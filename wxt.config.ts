@@ -1,13 +1,25 @@
 import { defineConfig } from 'wxt';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ensureModel, modelAssets } from './scripts/model';
+
+const modelRuntime = dirname(
+  fileURLToPath(import.meta.resolve('onnxruntime-web/wasm')),
+);
 
 export default defineConfig({
   vite: ({ browser }) => ({
+    resolve: {
+      alias: {
+        // Load the WebAssembly file from the extension instead of inlining it as text.
+        'onnxruntime-web/wasm': join(modelRuntime, 'ort.wasm.min.mjs'),
+      },
+    },
     define: browser === 'firefox' ? { chrome: 'globalThis.browser' } : {},
   }),
   zip: { zipSources: false },
   hooks: {
+    'build:before': ensureModel,
     'build:publicAssets': (_, files) => {
       const filename = 'harper_wasm_slim_bg.wasm';
       files.push({
@@ -17,6 +29,16 @@ export default defineConfig({
         ),
         relativeDest: filename,
       });
+      for (const runtime of [
+        'ort-wasm-simd-threaded.mjs',
+        'ort-wasm-simd-threaded.wasm',
+      ])
+        files.push({
+          absoluteSrc: join(modelRuntime, runtime),
+          relativeDest: runtime,
+        });
+      for (const [relativeDest, absoluteSrc] of Object.entries(modelAssets))
+        files.push({ absoluteSrc, relativeDest });
       files.push({
         absoluteSrc: fileURLToPath(new URL('./LICENSE', import.meta.url)),
         relativeDest: 'LICENSE',
@@ -47,7 +69,13 @@ export default defineConfig({
         }
       : {
           minimum_chrome_version: '120',
-          permissions: ['storage', 'scripting', 'activeTab', 'sidePanel'],
+          permissions: [
+            'storage',
+            'scripting',
+            'activeTab',
+            'sidePanel',
+            'offscreen',
+          ],
           side_panel: { default_path: 'review.html' },
         }),
     commands: {

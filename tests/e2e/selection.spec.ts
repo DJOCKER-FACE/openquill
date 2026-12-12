@@ -82,6 +82,7 @@ test('keyboard selection previews an explicit improve request and applies one na
       expect(rewriteInput(mock.requests[0]!)).toEqual({
         text: selected,
         dialect: 'en-US',
+        style: 'natural',
         operation: 'improve',
       });
       await expect(draft).toHaveValue(`Intro. ${selected} End.`);
@@ -237,6 +238,7 @@ test('rewrites one rich text run and preserves adjacent formatting and native un
       expect(rewriteInput(mock.requests[0]!)).toEqual({
         text: 'We did not ship the order.',
         dialect: 'en-US',
+        style: 'natural',
         operation: 'shorten',
       });
       await page.keyboard.press('Control+z');

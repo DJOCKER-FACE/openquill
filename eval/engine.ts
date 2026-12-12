@@ -3,8 +3,11 @@ import { chunkPriority, contextualChunks } from '../src/contextual/chunks';
 import type { TextRange } from '../src/fields/adapter';
 import { planFieldEdit } from '../src/fields/field-edit';
 import { nearbyLocalChunks } from '../src/local/chunks';
+import { combineSuggestions } from '../src/local/combine';
 import { createHarperChecker } from '../src/local/harper';
+import { checkStyle } from '../src/local/style';
 import { createProvider } from '../src/providers/transport';
+import type { WritingStyle } from '../src/settings/style';
 import type { ProviderError } from '../src/providers/provider';
 import {
   suggestionCategories,
@@ -13,6 +16,7 @@ import {
 import { mergeReview } from '../src/suggestions/review';
 import type { Profile } from '../src/providers/profiles';
 import { snapshotFor, type Item } from './corpus';
+import type { loadGrammarEngine } from './grammar';
 import type { createLanguageTool } from './languagetool';
 import {
   candidateOffsets,
@@ -54,6 +58,27 @@ export function runHarper(item: Item) {
   return runRules(item, checkLocal);
 }
 
+/** The checks a new install runs: phrase rules, Harper and the bundled sentence model. */
+export async function runOnDevice(
+  item: Item,
+  grammar: Awaited<ReturnType<typeof loadGrammarEngine>>,
+  style: WritingStyle,
+) {
+  const uncertain: string[] = [];
+  const result = await runRules(item, async (text, preferences) => {
+    const sentences = await grammar(text, style);
+    uncertain.push(
+      ...sentences.uncertain.map(({ start, end }) => text.slice(start, end)),
+    );
+    return combineSuggestions(
+      sentences.suggestions,
+      checkStyle(text, style),
+      await checkLocal(text, preferences),
+    );
+  });
+  return { ...result, uncertain };
+}
+
 export function runLanguageTool(
   item: Item,
   server: ReturnType<typeof createLanguageTool>,
@@ -75,7 +100,12 @@ function shift(
   }));
 }
 
-export async function runModel(item: Item, target: Target, round: number) {
+export async function runModel(
+  item: Item,
+  target: Target,
+  round: number,
+  style: WritingStyle,
+) {
   const start = performance.now();
   const snapshot = snapshotFor(item);
   const exchanges: Parameters<typeof summarizeExchanges>[0][number][] = [];
@@ -101,7 +131,13 @@ export async function runModel(item: Item, target: Target, round: number) {
     const { selection, operation, tone } = item.rewrite;
     const original = item.text.slice(selection.start, selection.end);
     const result = await provider.rewrite(
-      { text: original, dialect: item.dialect, operation, tone },
+      {
+        text: original,
+        dialect: item.dialect,
+        ...(operation !== 'change-tone' && { style }),
+        operation,
+        tone,
+      },
       signal,
     );
     if (result.ok) {
@@ -131,6 +167,7 @@ export async function runModel(item: Item, target: Target, round: number) {
           before: chunk.before,
           after: chunk.after,
           dialect: item.dialect,
+          style,
           categories: suggestionCategories,
         },
         signal,

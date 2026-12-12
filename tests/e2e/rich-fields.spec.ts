@@ -1,5 +1,5 @@
 import { presentReview } from './native-review';
-import { getSiteWorld } from './site-world';
+import { getSiteWorld, tabTo } from './site-world';
 import { expect, test } from './support';
 import { consentToHost, useToolbar } from './toolbar';
 
@@ -54,10 +54,7 @@ test('keeps rich styles, protected markup and native undo through acceptance', a
     ).toEqual([4, 1, ' draft']);
     await page.keyboard.press('Alt+ArrowDown');
     await page.keyboard.press('Enter');
-    for (let i = 0; i < 3; i++) await page.keyboard.press('Tab');
-    expect(await world.overlay((root) => root.activeElement?.textContent)).toBe(
-      'Accept',
-    );
+    await tabTo(page, world, 'Accept');
     await page.keyboard.press('Enter');
     await expect(editor.locator('strong')).toHaveText('the');
     expect(await editor.innerHTML()).toBe(previous.replace('>teh<', '>the<'));

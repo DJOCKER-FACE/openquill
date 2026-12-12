@@ -1,10 +1,8 @@
 import type { Page } from '@playwright/test';
 import { presentReview } from './native-review';
-import { getSiteWorld } from './site-world';
+import { getSiteWorld, tabTo, type SiteWorld } from './site-world';
 import { expect, test } from './support';
 import { consentToHost, useToolbar } from './toolbar';
-
-type SiteWorld = Awaited<ReturnType<typeof getSiteWorld>>;
 
 async function accept(page: Page, world: SiteWorld, original: string) {
   await expect
@@ -15,10 +13,7 @@ async function accept(page: Page, world: SiteWorld, original: string) {
   await expect
     .poll(() => world.overlay((root) => root.querySelector('del')?.textContent))
     .toBe(original);
-  for (let i = 0; i < 3; i++) await page.keyboard.press('Tab');
-  expect(await world.overlay((root) => root.activeElement?.textContent)).toBe(
-    'Accept',
-  );
+  await tabTo(page, world, 'Accept');
   await page.keyboard.press('Enter');
 }
 

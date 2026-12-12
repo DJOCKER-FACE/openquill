@@ -19,7 +19,7 @@ export const presets = {
     name: 'DeepSeek',
     baseUrl: 'https://api.deepseek.com',
     apiFormat: 'openai-compatible',
-    model: 'deepseek-chat',
+    model: 'deepseek-flash',
     keyRequired: true,
   },
   custom: {

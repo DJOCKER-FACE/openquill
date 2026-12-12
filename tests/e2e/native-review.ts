@@ -13,7 +13,7 @@ export async function presentReview(
     if (!globalThis.mockReviewTransport) {
       globalThis.mockReviewTransport = true;
       chrome.runtime.sendMessage = (message, ...args) =>
-        message?.type === 'local-check' ? Promise.resolve(undefined) : send(message, ...args);
+        ['local-check', 'grammar-check'].includes(message?.type) ? Promise.resolve(undefined) : send(message, ...args);
     }
   })()`);
   const read = () =>

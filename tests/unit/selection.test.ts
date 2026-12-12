@@ -28,7 +28,7 @@ const request = {
 
 describe('selected-text rewriting', () => {
   it('describes the distinct goals while preserving facts and keeping the selected draft quoted', () => {
-    expect(rewritePromptVersion).toBe(1);
+    expect(rewritePromptVersion).toBe(2);
     expect(rewritePrompt('improve')).toContain('smallest useful changes');
     expect(rewritePrompt('shorten')).toContain('removing repetition');
     expect(rewritePrompt('expand')).toContain('Do not add new facts');

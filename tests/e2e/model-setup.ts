@@ -20,6 +20,8 @@ export async function configureModel(
   await options.getByLabel('Model ID').fill('loopback-fixture');
   await options.getByRole('button', { name: 'Save profile' }).click();
   await expect(options.getByText('Provider profile saved.')).toBeVisible();
+  // Most specs need the model to see every paragraph, not just the uncertain ones.
+  await options.getByRole('radio', { name: /On everything I write/ }).check();
   await page.bringToFront();
   return options;
 }

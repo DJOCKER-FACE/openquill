@@ -118,17 +118,15 @@ export function ReviewPanel() {
   return (
     <main>
       <header class="masthead">
-        <div class="wordmark">
-          <img src="/icon/32.png" alt="" /> OpenQuill
-        </div>
-        <div class="title-row">
+        <div class="brand">
+          <img src="/icon/48.png" alt="" />
           <h1 ref={heading} tabIndex={-1}>
             Draft review
           </h1>
-          <span class="count" role="status">
-            {count} {count === 1 ? 'suggestion' : 'suggestions'}
-          </span>
         </div>
+        <span class="count" role="status">
+          {count} {count === 1 ? 'suggestion' : 'suggestions'}
+        </span>
       </header>
       {target && tone && (
         <section class="tone-summary" aria-labelledby="tone-heading">
@@ -202,6 +200,7 @@ export function ReviewPanel() {
       <div class="review-list" ref={list}>
         {!field && (
           <div class="empty">
+            <img src="/icon/128.png" alt="" />
             <h2>Select an editor</h2>
             <p>
               Place your cursor in a field on an enabled site to review its
@@ -211,7 +210,8 @@ export function ReviewPanel() {
         )}
         {field && !count && (
           <div class="empty">
-            <h2>No suggestions</h2>
+            <img src="/icon/128.png" alt="" />
+            <h2>Looking good</h2>
             <p>Suggestions will appear here as you edit your draft.</p>
           </div>
         )}
@@ -264,22 +264,15 @@ export function ReviewPanel() {
                         }
                       >
                         {item.original && <del>{item.original}</del>}
-                        <span aria-hidden="true" class="arrow">
-                          →
-                        </span>
+                        {item.original && (
+                          <span aria-hidden="true" class="arrow">
+                            →
+                          </span>
+                        )}
                         <ins>{item.replacement || 'Remove'}</ins>
                       </button>
                       <p>{item.reason}</p>
                       <div class="actions">
-                        <button
-                          type="button"
-                          aria-disabled={pending}
-                          onClick={() =>
-                            send({ ...target, kind: 'dismiss', id: item.id })
-                          }
-                        >
-                          Dismiss
-                        </button>
                         {item.applicable && (
                           <button
                             type="button"
@@ -292,6 +285,16 @@ export function ReviewPanel() {
                             Accept
                           </button>
                         )}
+                        <button
+                          type="button"
+                          class="quiet"
+                          aria-disabled={pending}
+                          onClick={() =>
+                            send({ ...target, kind: 'dismiss', id: item.id })
+                          }
+                        >
+                          Dismiss
+                        </button>
                       </div>
                     </li>
                   ))}

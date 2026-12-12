@@ -1,18 +1,28 @@
+import type { GrammarResult } from '../grammar/engine';
 import { isRecord, type Envelope } from '../messages';
-import { dictionaryWord, type LocalPreferences } from '../settings/local';
+import {
+  dictionaryWord,
+  parseLocalSettings,
+  type LocalPreferences,
+  type LocalSettings,
+} from '../settings/local';
 import type { SuggestionCandidate } from '../suggestions/model';
 
 export const localChunkLimit = 1200;
 
 export type LocalRequest =
   | Envelope<'local-preferences', null>
-  | Envelope<'local-dialect', { dialect: LocalPreferences['dialect'] }>
+  | Envelope<'local-settings', LocalSettings>
   | Envelope<'dictionary-word', { word: string; add: boolean }>
-  | Envelope<'local-check' | 'pasted-check', { text: string }>;
+  | Envelope<
+      'local-check' | 'grammar-check' | 'pasted-check',
+      { text: string }
+    >;
 
 export type LocalResponse =
   | Envelope<'local-preferences', LocalPreferences>
-  | Envelope<'local-result', SuggestionCandidate[]>;
+  | Envelope<'local-result', SuggestionCandidate[]>
+  | Envelope<'grammar-result', GrammarResult>;
 
 export function parseLocalRequest(message: unknown): LocalRequest | undefined {
   if (!isRecord(message) || message.version !== 1) return;
@@ -20,11 +30,11 @@ export function parseLocalRequest(message: unknown): LocalRequest | undefined {
   if (type === 'local-preferences' && payload === null)
     return { version: 1, type, payload };
   if (!isRecord(payload)) return;
-  if (
-    type === 'local-dialect' &&
-    (payload.dialect === 'en-US' || payload.dialect === 'en-GB')
-  )
-    return { version: 1, type, payload: { dialect: payload.dialect } };
+  if (type === 'local-settings') {
+    const settings = parseLocalSettings(payload);
+    if (Object.keys(settings).length)
+      return { version: 1, type, payload: settings };
+  }
   if (
     type === 'dictionary-word' &&
     typeof payload.word === 'string' &&
@@ -35,7 +45,9 @@ export function parseLocalRequest(message: unknown): LocalRequest | undefined {
     if (word) return { version: 1, type, payload: { word, add: payload.add } };
   }
   if (
-    (type === 'local-check' || type === 'pasted-check') &&
+    (type === 'local-check' ||
+      type === 'grammar-check' ||
+      type === 'pasted-check') &&
     typeof payload.text === 'string' &&
     payload.text.length <= localChunkLimit
   )

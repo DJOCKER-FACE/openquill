@@ -13,7 +13,7 @@ const finding: HarperFinding = {
   kind: 'Spelling',
   original: 'teh',
   replacement: 'the',
-  reason: 'Check the spelling.',
+  reason: 'This word looks misspelled.',
 };
 
 describe('offline suggestion mapping', () => {
@@ -44,10 +44,10 @@ describe('offline suggestion mapping', () => {
       value: { runtime: { getURL: () => String(slimBinaryInlined.url) } },
     });
     try {
-      const text = 'The colour of quorvex is blue.';
+      const text = 'The colour of reviewr is blue.';
       const american = await checkLocally(text, {
         dialect: 'en-US',
-        dictionary: ['quorvex'],
+        dictionary: ['reviewr'],
       });
       const british = await checkLocally(text, {
         dialect: 'en-GB',
@@ -62,7 +62,7 @@ describe('offline suggestion mapping', () => {
         british
           .filter(({ category }) => category === 'spelling')
           .map(({ original }) => original),
-      ).toEqual(['quorvex']);
+      ).toEqual(['reviewr']);
     } finally {
       if (previous) Object.defineProperty(globalThis, 'chrome', previous);
       else Reflect.deleteProperty(globalThis, 'chrome');
@@ -77,7 +77,7 @@ describe('offline suggestion mapping', () => {
         original: 'teh',
         replacement: 'the',
         category: 'spelling',
-        reason: 'Check the spelling.',
+        reason: 'This word looks misspelled.',
         leftContext: '🙂 e\u0301 ',
         rightContext: '!',
       },

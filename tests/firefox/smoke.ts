@@ -242,7 +242,7 @@ try {
   await command('/frame', { id: await element('iframe[name="same-origin"]') });
   await until('same-origin frame overlay', async () => (await overlay()) === 1);
   await command('/frame', { id: null });
-  const topText = 'I will recieve the package.';
+  const topText = 'She go to the shop and I will recieve the package.';
   const frameText = 'This is the separate draft in the same-origin frame.';
   const draft = await element('#draft');
   await command(`/element/${draft[elementKey]}/clear`, {});
@@ -253,7 +253,7 @@ try {
   // Inspect the real isolated overlay while the fixture tab holds focus.
   await command('/window', { handle: optionsTab });
   let localObservation: unknown;
-  await until('Harper highlights the misspelling', async () => {
+  await until('Harper and the sentence model mark both mistakes', async () => {
     localObservation = await asyncScript(
       `await browser.tabs.update(arguments[0], { active: true });
      const [observation] = await browser.scripting.executeScript({
@@ -272,9 +272,8 @@ try {
      return observation.result ?? observation.error?.message;`,
       tabId,
     );
-    return (localObservation as { marks?: string[] })?.marks?.includes(
-      'mark spelling',
-    );
+    const { marks } = localObservation as { marks?: string[] };
+    return marks?.includes('mark spelling') && marks.includes('mark grammar');
   }).catch((error: unknown) => {
     throw new Error(
       `Local check observation: ${JSON.stringify(localObservation)}`,
@@ -283,7 +282,7 @@ try {
   });
   assert.equal(mock.requests.length, 1);
   console.log(
-    'PASS Firefox site enable, Harper spelling, same-origin content, cross-origin denial and live opt-in default',
+    'PASS Firefox site enable, Harper spelling, on-device grammar, same-origin content, cross-origin denial and live opt-in default',
   );
 
   await command('/window', { handle: optionsTab });
@@ -300,6 +299,9 @@ try {
     providerSite,
   );
   assert.equal(live.payload.live, true);
+  await asyncScript(
+    'return browser.runtime.sendMessage({version:1,type:"local-settings",payload:{modelChecks:"all"}});',
+  );
   await command('/window', { handle: fixtureTab });
   await script("document.querySelector('#draft').focus();");
   await until('contextual check through the Firefox frame port', async () =>

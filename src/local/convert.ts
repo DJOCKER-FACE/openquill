@@ -76,8 +76,13 @@ export function convertHarperFindings(
     const original = text.slice(start, end);
     const category = categories[finding.kind] ?? 'grammar';
     const word = category === 'spelling' ? dictionaryWord(original) : undefined;
+    // Splitting an unknown word in two ("adress" to "a dress") is nearly always a bad guess.
+    const split =
+      finding.kind === 'Typo' &&
+      finding.replacement.replace(' ', '') === original;
     if (
       original === finding.replacement ||
+      split ||
       !graphemes.has(start) ||
       !graphemes.has(end) ||
       (category === 'spelling' &&
@@ -91,7 +96,10 @@ export function convertHarperFindings(
         original,
         replacement: finding.replacement,
         category,
-        reason: finding.reason,
+        reason:
+          finding.kind === 'Spelling'
+            ? 'This word looks misspelled.'
+            : finding.reason.replace(/`([^`]*)`/gu, '“$1”'),
         leftContext: text.slice(Math.max(0, start - 24), start),
         rightContext: text.slice(end, end + 24),
       },

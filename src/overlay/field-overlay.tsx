@@ -20,7 +20,9 @@ import { isNativeControl } from '../fields/native-policy';
 import { hitRect, intersect, type Rect } from '../fields/rects';
 import type { ReviewCandidate } from '../suggestions/review';
 import { dictionaryWord } from '../settings/local';
+import theme from '../theme.css?raw';
 import css from './overlay.css?raw';
+import { Quill } from '../ui/icons';
 import { ReviewCard } from './review-card';
 import { SelectionTools } from './selection-tools';
 import type { SelectionView } from '../selection/review';
@@ -40,7 +42,7 @@ export function createFieldOverlay(document: Document) {
     });
   }
   const stylesheet = new CSSStyleSheet();
-  stylesheet.replaceSync(css);
+  stylesheet.replaceSync(theme + css);
   root.adoptedStyleSheets = [stylesheet];
   const layer = document.createElement('div');
   layer.className = 'layer';
@@ -67,7 +69,7 @@ export function createFieldOverlay(document: Document) {
   badge.setAttribute('aria-keyshortcuts', 'Alt+ArrowDown');
   const icon = document.createElement('span');
   icon.className = 'badge-icon';
-  icon.setAttribute('aria-hidden', 'true');
+  render(<Quill />, icon);
   const count = document.createElement('span');
   badge.append(icon, count);
   layer.append(paint, badge, controls, feedback, selectionControls);
@@ -262,15 +264,30 @@ export function createFieldOverlay(document: Document) {
         revision: snapshot.revision,
       };
       const copy = adapter.canReplace?.(edit) === false;
-      openedAt = {
-        revision: snapshot.revision,
-        restore: adapter.saveSelection(),
-      };
+      // Moving between suggestions keeps the caret position from the first one.
+      if (openedAt?.revision !== snapshot.revision)
+        openedAt = {
+          revision: snapshot.revision,
+          restore: adapter.saveSelection(),
+        };
       selected = suggestion;
       badge.setAttribute('aria-expanded', 'true');
       render(
         <ReviewCard
           suggestion={suggestion}
+          position={hints.indexOf(suggestion) + 1}
+          total={hints.length}
+          move={(step) => {
+            const at = hints.indexOf(suggestion) + step;
+            const next = hints[(at + hints.length) % hints.length];
+            if (!next) return;
+            revealRange(control, () =>
+              isNativeControl(control)
+                ? mirror.sync(control, snapshot.text).bounds(next)
+                : adapter.rangeBounds?.(next),
+            );
+            open(next, true);
+          }}
           close={() => close(true)}
           dismiss={() => {
             close(true);

@@ -1,6 +1,6 @@
 import type { BrowserContext, Locator, Page } from '@playwright/test';
 import type { FieldState } from '../../src/fields/adapter';
-import { getSiteWorld } from './site-world';
+import { getSiteWorld, tabTo, type SiteWorld } from './site-world';
 import { expect, test } from './support';
 import { consentToHost, useToolbar } from './toolbar';
 
@@ -13,7 +13,6 @@ const fixtures = {
 } as const;
 
 type Site = keyof typeof fixtures;
-type SiteWorld = Awaited<ReturnType<typeof getSiteWorld>>;
 
 async function openFixture(
   { context, id }: { context: BrowserContext; id: string },
@@ -108,10 +107,7 @@ async function acceptAndUndo(page: Page, world: SiteWorld, editor: Locator) {
       world.overlay((root) => root.querySelector('.primary')?.textContent),
     )
     .toBe('Accept');
-  for (let i = 0; i < 3; i++) await page.keyboard.press('Tab');
-  expect(await world.overlay((root) => root.activeElement?.textContent)).toBe(
-    'Accept',
-  );
+  await tabTo(page, world, 'Accept');
   await page.keyboard.press('Enter');
   await expect(line).toContainText('the draft.');
   expect(await editor.innerHTML()).toBe(

@@ -8,6 +8,7 @@ import type { ReviewTarget } from '../suggestions/review';
 import type { FrameProviderState } from '../providers/messages';
 import { createContextCache } from '../contextual/cache';
 import { parsePanelRequest, type PanelField } from '../panel/messages';
+import { parseLocalPreferences } from '../settings/local';
 import { bindFrameMessaging } from './frame-messages';
 
 type SiteAgentScope = typeof globalThis & {
@@ -104,17 +105,11 @@ export function startSiteAgent() {
         else if (
           isRecord(message) &&
           message.version === 1 &&
-          message.type === 'local-preferences' &&
-          isRecord(message.payload) &&
-          (message.payload.dialect === 'en-US' ||
-            message.payload.dialect === 'en-GB') &&
-          Array.isArray(message.payload.dictionary)
-        )
-          fields?.setPreferences({
-            dialect: message.payload.dialect,
-            dictionary: message.payload.dictionary,
-          });
-        else if (
+          message.type === 'local-preferences'
+        ) {
+          const preferences = parseLocalPreferences(message.payload);
+          if (preferences) fields?.setPreferences(preferences);
+        } else if (
           isRecord(message) &&
           message.version === 1 &&
           message.type === 'frame-provider' &&

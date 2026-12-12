@@ -103,3 +103,14 @@ export async function getSiteWorld(
     close: () => cdp.detach(),
   };
 }
+
+export type SiteWorld = Awaited<ReturnType<typeof getSiteWorld>>;
+
+/** Move keyboard focus to a button in the open card, however many come before it. */
+export async function tabTo(page: Page, world: SiteWorld, label: string) {
+  const focused = () =>
+    world.overlay((root) => root.activeElement?.textContent ?? null);
+  for (let step = 0; step < 8 && (await focused()) !== label; step++)
+    await page.keyboard.press('Tab');
+  expect(await focused()).toBe(label);
+}

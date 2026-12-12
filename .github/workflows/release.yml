@@ -30,6 +30,10 @@ jobs:
             echo "Expected a version tag of v$version, got $GITHUB_REF_NAME" >&2
             exit 1
           fi
+      - uses: actions/cache@v4
+        with:
+          path: .model
+          key: grammar-model-${{ hashFiles('scripts/model.ts') }}
       - run: bun install --frozen-lockfile
       - run: bun run zip
       - run: bun run zip:firefox

@@ -1,6 +1,6 @@
 import type { RewriteInput } from '../provider';
 
-export const rewritePromptVersion = 1;
+export const rewritePromptVersion = 2;
 
 const goals = {
   improve:

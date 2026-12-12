@@ -1,4 +1,5 @@
 import { isRecord, type Envelope } from '../messages';
+import { isWritingStyle } from '../settings/style';
 import {
   suggestionCategories,
   type CheckResult,
@@ -76,16 +77,17 @@ function isFieldId(value: unknown): value is string {
 
 function parseRewriteInput(input: unknown): RewriteInput | undefined {
   if (!isRecord(input)) return;
-  const { text, dialect, operation, tone } = input;
+  const { text, dialect, style, operation, tone } = input;
   if (
     Object.keys(input).some(
-      (key) => !['text', 'dialect', 'operation', 'tone'].includes(key),
+      (key) => !['text', 'dialect', 'style', 'operation', 'tone'].includes(key),
     ) ||
     typeof text !== 'string' ||
     !text.trim() ||
     !text.isWellFormed() ||
     text.length > rewriteLimit ||
-    (dialect !== 'en-US' && dialect !== 'en-GB')
+    (dialect !== 'en-US' && dialect !== 'en-GB') ||
+    (style !== undefined && !isWritingStyle(style))
   )
     return;
   if (operation === 'change-tone') {
@@ -95,29 +97,32 @@ function parseRewriteInput(input: unknown): RewriteInput | undefined {
       tone.trim() &&
       tone.isWellFormed()
     )
-      return { text, dialect, operation, tone: tone.trim() };
+      return { text, dialect, style, operation, tone: tone.trim() };
   } else if (
     tone === undefined &&
     (operation === 'improve' ||
       operation === 'shorten' ||
       operation === 'expand')
   ) {
-    return { text, dialect, operation };
+    return { text, dialect, style, operation };
   }
 }
 
 function parseCheckInput(input: unknown): CheckInput | undefined {
   if (!isRecord(input)) return;
-  const { text, dialect, categories, before, after } = input;
+  const { text, dialect, style, categories, before, after } = input;
   if (
     Object.keys(input).some(
       (key) =>
-        !['text', 'dialect', 'categories', 'before', 'after'].includes(key),
+        !['text', 'dialect', 'style', 'categories', 'before', 'after'].includes(
+          key,
+        ),
     ) ||
     typeof text !== 'string' ||
     !text.trim() ||
     text.length > 1200 ||
     (dialect !== 'en-US' && dialect !== 'en-GB') ||
+    (style !== undefined && !isWritingStyle(style)) ||
     !Array.isArray(categories) ||
     categories.length > suggestionCategories.length ||
     !categories.length ||
@@ -130,6 +135,7 @@ function parseCheckInput(input: unknown): CheckInput | undefined {
   return {
     text,
     dialect,
+    style,
     categories: [...new Set<SuggestionCategory>(categories)],
     before,
     after,

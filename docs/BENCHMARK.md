@@ -19,6 +19,21 @@ The rules were tuned on dev, so the holdout row is the fair one. Its 95% bootstr
 
 These are headless measurements on one desktop CPU thread. Loading the model adds about 1.3 seconds to the first check.
 
+## Processor time while writing
+
+`bun run bench` types the same 180-word draft at a human pace into the built extension and reads the processor time of the browser's processes. The page figure is what remains after subtracting a session with the extension turned off for the site.
+
+| Processor time           |  0.2.0 | Current | Change |
+| ------------------------ | -----: | ------: | -----: |
+| Word checks and messages |  5.6 s |   1.2 s |   −79% |
+| Grammar model            |  1.9 s |   1.4 s |   −23% |
+| Work in the page         |  2.9 s |   0.6 s |   −78% |
+| Total                    | 10.3 s |   3.2 s |   −69% |
+
+Each column is one run of about three minutes on a desktop with an AMD Ryzen 9 8945HS. Opening a long draft (1.3 s), loading the model (2.6 s) and memory (about 640 MB) did not change. An idle editor uses next to nothing.
+
+Run `bun run build` first. `BENCH_EXTENSION` measures another unpacked build, `BENCH_LABEL` names the report, `BENCH_PARAGRAPHS=1` makes a shorter run, and `BENCH_REPEAT` averages several.
+
 ## Run the benchmark
 
 ```sh

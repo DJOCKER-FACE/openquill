@@ -103,7 +103,7 @@ export function createNativeAdapter(
     control.addEventListener('select', publish, options);
     control.ownerDocument.addEventListener('selectionchange', publish, options);
     // A property assignment can change value without a DOM mutation or input event.
-    const poll = window.setInterval(publish, 100);
+    const poll = window.setInterval(publish, 500);
     publish();
     return () => {
       events.abort();

@@ -27,6 +27,9 @@ import { ReviewCard } from './review-card';
 import { SelectionTools } from './selection-tools';
 import type { SelectionView } from '../selection/review';
 
+/** How long drawing waits for the writer when no mark has moved, and at most. */
+const calm = { pause: 250, limit: 2000 };
+
 type Mark = { suggestion: ReviewCandidate; rect: Rect };
 
 export function createFieldOverlay(document: Document) {
@@ -87,6 +90,7 @@ export function createFieldOverlay(document: Document) {
     let frame = 0;
     let hints: readonly ReviewCandidate[] = [];
     let providerStatus = '';
+    let drawnStatus = '';
     let selectionView: SelectionView | undefined;
     let marks: Mark[] = [];
     let selected: ReviewCandidate | undefined;
@@ -95,6 +99,9 @@ export function createFieldOverlay(document: Document) {
     let openedAt: { revision: number; restore: () => void } | undefined;
     let press: { x: number; y: number; selectedText: boolean } | undefined;
     let drawn: string | undefined;
+    let rest: { timer: number; since: number } | undefined;
+    /** Text after a mark cannot move it, as long as lines start at the left. */
+    let steady = false;
 
     function showBadge(show: boolean) {
       badge.hidden = !show;
@@ -144,6 +151,8 @@ export function createFieldOverlay(document: Document) {
         feedback.style.left = `${Math.max(viewport.left + gap, Math.min(bounds.left, viewport.right - feedback.offsetWidth - gap))}px`;
         feedback.style.top = `${Math.max(viewport.top + gap, Math.min(bounds.bottom + gap, viewport.bottom - feedback.offsetHeight - gap))}px`;
       }
+      const { direction, textAlign } = getComputedStyle(control);
+      steady = direction === 'ltr' && /^(?:start|left)$/u.test(textAlign);
       if (!snapshot) {
         showBadge(false);
         paint.replaceChildren();
@@ -217,7 +226,28 @@ export function createFieldOverlay(document: Document) {
     }
 
     function schedule() {
+      clearTimeout(rest?.timer);
+      rest = undefined;
       if (!frame && !events.signal.aborted) frame = requestAnimationFrame(draw);
+    }
+
+    /** Draw once the writer pauses. Only for changes that leave every mark in place. */
+    function scheduleCalmly() {
+      if (frame || events.signal.aborted) return;
+      if (!steady || selectionView) {
+        schedule();
+        return;
+      }
+      const now = performance.now();
+      const since = rest?.since ?? now;
+      clearTimeout(rest?.timer);
+      rest = {
+        since,
+        timer: window.setTimeout(
+          schedule,
+          Math.max(0, Math.min(calm.pause, since + calm.limit - now)),
+        ),
+      };
     }
 
     function close(restore: boolean) {
@@ -235,6 +265,17 @@ export function createFieldOverlay(document: Document) {
     }
 
     function update(next: readonly ReviewCandidate[]) {
+      const inPlace =
+        !hovered &&
+        drawnStatus === providerStatus &&
+        next.length === hints.length &&
+        next.every(({ start, end, category }, index) => {
+          const old = hints[index]!;
+          return (
+            old.start === start && old.end === end && old.category === category
+          );
+        });
+      drawnStatus = providerStatus;
       const previous = new Map(
         hints.map((item) => [JSON.stringify(item), item]),
       );
@@ -245,6 +286,10 @@ export function createFieldOverlay(document: Document) {
         close(document.activeElement === host);
       if (!providerStatus && hints.length === 0 && root.activeElement === badge)
         control.focus({ preventScroll: true });
+      if (inPlace) {
+        scheduleCalmly();
+        return;
+      }
       count.textContent = String(hints.length);
       const label = `${hints.length} OpenQuill ${hints.length === 1 ? 'suggestion' : 'suggestions'}`;
       badge.setAttribute(
@@ -453,7 +498,12 @@ export function createFieldOverlay(document: Document) {
       if (scope instanceof ShadowRoot) shadowRoots.add(scope);
     }
     const mutations = new MutationObserver((changes) => {
-      if (changes.some(({ target }) => target !== host)) schedule();
+      const outside = changes.filter(({ target }) => target !== host);
+      if (!outside.length) return;
+      // Typing in an editable element changes its content, and `update` follows those edits.
+      if (outside.every(({ target }) => control.contains(target)))
+        scheduleCalmly();
+      else schedule();
     });
     const mutationOptions = {
       subtree: true,
@@ -551,6 +601,8 @@ export function createFieldOverlay(document: Document) {
         addedToDictionary = listener;
       },
       finishEdit(message = '', action?: () => void) {
+        if (!message && !action && !undoAction && !selected && feedback.hidden)
+          return;
         close(document.activeElement === host);
         if (!action && root.activeElement === undo && control.isConnected)
           control.focus({ preventScroll: true });
@@ -563,6 +615,7 @@ export function createFieldOverlay(document: Document) {
       dispose() {
         events.abort();
         cancelAnimationFrame(frame);
+        clearTimeout(rest?.timer);
         resize.disconnect();
         mutations.disconnect();
         showBadge(false);

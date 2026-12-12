@@ -192,7 +192,7 @@ export function createRichAdapter(
     );
     document.addEventListener('selectionchange', publish, options);
     publishMutation = publish;
-    const poll = document.defaultView!.setInterval(publish, 100);
+    const poll = document.defaultView!.setInterval(publish, 500);
     publish();
     return () => {
       mutations.disconnect();

@@ -16,6 +16,7 @@
     "zip:firefox": "wxt zip --browser firefox --mv3",
     "lint:firefox": "web-ext lint --source-dir .output/firefox-mv3",
     "eval": "bun eval/run.ts",
+    "bench": "playwright test -c eval/playwright.config.ts",
     "test": "bun test tests/unit",
     "test:e2e": "playwright test",
     "test:firefox": "bun tests/firefox/smoke.ts",

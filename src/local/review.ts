@@ -11,12 +11,19 @@ import { nearbyLocalChunks } from './chunks';
 import { combineSuggestions } from './combine';
 import type { LocalRequest, LocalResponse } from './messages';
 
-/** Pauses after the last change: first the word checks, then the sentence model, then the word at the caret. */
-const pauses = { words: 120, sentences: 450, caret: 1000 };
+/**
+ * Nothing runs while keys are going down. A short stop checks the words and every finished
+ * sentence. The sentence being written waits for a longer one, because it is about to change.
+ */
+const pauses = { load: 120, short: 400, long: 1200 };
+/** Somebody who types without stopping still gets finished sentences checked this often. */
+const patience = 4000;
 const sentenceLimit = 40;
+const cacheLimit = 400;
 const sentences = new Intl.Segmenter('en', { granularity: 'sentence' });
 
 type SentenceCheck = { suggestions: SuggestionCandidate[]; uncertain: boolean };
+type Shown = Record<'words' | 'sentences', SuggestionCandidate[]>;
 
 export async function requestLocal(
   request: LocalRequest,
@@ -54,6 +61,21 @@ function sentenceRanges(text: string, range: TextRange): TextRange[] {
   );
 }
 
+/** Whether the writer is in the middle of this sentence. */
+export function isOpen(
+  { text, selection }: Pick<FieldSnapshot, 'text' | 'selection'>,
+  { start, end }: TextRange,
+) {
+  if (!selection || selection.start !== selection.end) return false;
+  const caret = selection.end;
+  if (caret < start) return false;
+  if (caret < end) return true;
+  return (
+    !/[.!?…]["'”’)\]]*$/u.test(text.slice(start, end)) &&
+    /^[^\S\n]*$/u.test(text.slice(end, caret))
+  );
+}
+
 /** Whether a suggestion touches the word the writer is still typing. */
 function atCaret(snapshot: FieldSnapshot, { start, end }: TextRange) {
   const caret = snapshot.selection;
@@ -81,20 +103,33 @@ export function createLocalReview(
   let target: FieldSnapshot | undefined;
   let generation = 0;
   let anchor = 0;
-  /** The latest sentence suggestions, kept in place while their sentence waits for a new check. */
-  let shown: SuggestionCandidate[] = [];
+  let checkedAt = 0;
+  /** The latest suggestions, kept in place while their sentence waits for a new check. */
+  let shown: Shown = { words: [], sentences: [] };
 
-  async function checkWords(text: string) {
-    const known = wordCache.get(text);
-    if (known) return known;
+  /** Check neighbouring sentences with one request and remember the result of each. */
+  async function checkWords(text: string, group: readonly TextRange[]) {
+    const { start } = group[0]!;
     const result = await requestLocal({
       version: 1,
       type: 'local-check',
-      payload: { text },
+      payload: { text: text.slice(start, group.at(-1)!.end) },
     });
-    if (result?.type !== 'local-result') return;
-    remember(wordCache, 32, text, result.payload);
-    return result.payload;
+    if (result?.type !== 'local-result') return false;
+    const found = move(result.payload, start);
+    for (const range of group)
+      remember(
+        wordCache,
+        cacheLimit,
+        text.slice(range.start, range.end),
+        move(
+          found.filter(
+            (item) => range.start <= item.start && item.end <= range.end,
+          ),
+          -range.start,
+        ),
+      );
+    return true;
   }
 
   async function checkSentence(text: string) {
@@ -105,7 +140,7 @@ export function createLocalReview(
     });
     if (result?.type !== 'grammar-result') return false;
     const { suggestions, uncertain } = result.payload;
-    remember(sentenceCache, 400, text, {
+    remember(sentenceCache, cacheLimit, text, {
       suggestions,
       uncertain: uncertain.length > 0,
     });
@@ -116,39 +151,59 @@ export function createLocalReview(
     const revision = generation;
     const started = performance.now();
     const current = () => !signal.aborted && revision === generation;
-    const pause = (until: number) =>
+    const pause = (length: number) =>
       new Promise((resolve) =>
-        setTimeout(resolve, until - (performance.now() - started)),
+        setTimeout(resolve, length - (performance.now() - started)),
       );
     const { text } = snapshot;
     const read = (range: TextRange) => text.slice(range.start, range.end);
-    const words: SuggestionCandidate[] = [];
+    const overdue = checkedAt + patience - started;
+    const hurried = typing && overdue < pauses.short;
     let settled = !typing;
     let held = false;
 
-    await pause(pauses.words);
+    await pause(
+      !typing ? pauses.load : hurried ? Math.max(0, overdue) : pauses.short,
+    );
     if (!current()) return;
-    const chunks = nearbyLocalChunks(snapshot, anchor);
-    const ranges = chunks
-      .flatMap((chunk) => sentenceRanges(text, chunk))
-      .slice(0, sentenceLimit);
+    checkedAt = performance.now();
+    const groups = nearbyLocalChunks(snapshot, anchor).map((chunk) =>
+      sentenceRanges(text, chunk),
+    );
+    const ranges = groups.flat().slice(0, sentenceLimit);
+    const open = typing
+      ? ranges.find((range) => isOpen(snapshot, range))
+      : undefined;
 
     function publish() {
-      shown = ranges.flatMap((range) => {
-        const known = sentenceCache.get(read(range));
-        return known
-          ? move(known.suggestions, range.start)
-          : shown.filter(
-              ({ start, end }) => range.start <= start && end <= range.end,
-            );
-      });
+      const recall = (
+        kind: keyof Shown,
+        known: (sentence: string) => SuggestionCandidate[] | undefined,
+      ) =>
+        ranges.flatMap((range) => {
+          const found = known(read(range));
+          return found
+            ? move(found, range.start)
+            : shown[kind].filter(
+                ({ start, end }) => range.start <= start && end <= range.end,
+              );
+        });
+      shown = {
+        words: recall('words', (sentence) => wordCache.get(sentence)),
+        sentences: recall(
+          'sentences',
+          (sentence) => sentenceCache.get(sentence)?.suggestions,
+        ),
+      };
       // Read the surroundings from the whole draft, so a repeated check yields an identical
       // suggestion and an open card stays open.
-      const candidates = combineSuggestions(shown, words).map((item) => ({
-        ...item,
-        leftContext: text.slice(Math.max(0, item.start - 24), item.start),
-        rightContext: text.slice(item.end, item.end + 24),
-      }));
+      const candidates = combineSuggestions(shown.sentences, shown.words).map(
+        (item) => ({
+          ...item,
+          leftContext: text.slice(Math.max(0, item.start - 24), item.start),
+          rightContext: text.slice(item.end, item.end + 24),
+        }),
+      );
       const ready = settled
         ? candidates
         : candidates.filter((item) => !atCaret(snapshot, item));
@@ -156,35 +211,56 @@ export function createLocalReview(
       present(snapshot, ready);
     }
 
-    for (const chunk of chunks) {
-      const found = await checkWords(read(chunk));
-      if (!current() || !found) return;
-      words.push(...move(found, chunk.start));
+    for (const group of groups) {
+      let waiting: TextRange[] = [];
+      for (const range of [...group, undefined]) {
+        if (
+          range &&
+          ranges.includes(range) &&
+          !wordCache.has(read(range)) &&
+          !(hurried && range === open)
+        ) {
+          waiting.push(range);
+          continue;
+        }
+        if (!waiting.length) continue;
+        if (!(await checkWords(text, waiting)) || !current()) return;
+        waiting = [];
+      }
     }
     publish();
 
-    const waiting = ranges.filter((range) => !sentenceCache.has(read(range)));
-    let available = true;
-    if (waiting.length) await pause(pauses.sentences);
-    for (const range of waiting) {
-      if (!current()) return;
-      available = await checkSentence(read(range)).catch(() => false);
-      if (!current()) return;
-      if (!available) break;
-      publish();
+    async function checkSentences(waiting: readonly TextRange[]) {
+      for (const range of waiting) {
+        if (sentenceCache.has(read(range))) continue;
+        const available = await checkSentence(read(range)).catch(() => false);
+        if (!current()) return false;
+        if (!available) {
+          onSettled(snapshot);
+          return false;
+        }
+        publish();
+      }
+      return true;
     }
-    if (!current()) return;
+
+    if (!(await checkSentences(ranges.filter((range) => range !== open))))
+      return;
+    if (held || (open && !sentenceCache.has(read(open)))) {
+      await pause(pauses.long);
+      if (!current()) return;
+      settled = true;
+      // A long stop also ends a hurried check, which left the open sentence out.
+      if (open && !wordCache.has(read(open))) {
+        if (!(await checkWords(text, [open])) || !current()) return;
+      }
+      publish();
+      if (open && !(await checkSentences([open]))) return;
+    }
     onSettled(
       snapshot,
-      available
-        ? ranges.filter((range) => sentenceCache.get(read(range))?.uncertain)
-        : undefined,
+      ranges.filter((range) => sentenceCache.get(read(range))?.uncertain),
     );
-    if (!held) return;
-    await pause(pauses.caret);
-    if (!current()) return;
-    settled = true;
-    publish();
   }
 
   function schedule(typing = false) {
@@ -209,7 +285,12 @@ export function createLocalReview(
         return;
       const change = next && target && textChange(target.text, next.text);
       anchor = change?.start ?? next?.selection?.end ?? 0;
-      shown = change && next ? followCandidates(shown, change, next.text) : [];
+      const follow = (items: readonly SuggestionCandidate[]) =>
+        change && next ? followCandidates(items, change, next.text) : [];
+      shown = {
+        words: follow(shown.words),
+        sentences: follow(shown.sentences),
+      };
       target = next;
       schedule(Boolean(change));
     },
@@ -218,7 +299,7 @@ export function createLocalReview(
       preferences = next;
       wordCache.clear();
       sentenceCache.clear();
-      shown = [];
+      shown = { words: [], sentences: [] };
       schedule();
     },
   };

@@ -12,8 +12,8 @@ An open-source writing assistant for your browser. It checks your writing on you
 
 ## How checking works
 
-1. **Instantly** — phrase rules for your writing style and the [Harper](https://github.com/Automattic/harper) checker run after a short pause.
-2. **About half a second after you stop** — a grammar model bundled with the extension reads each sentence you changed. It uses no network and no tokens. It is loaded when you start writing and unloaded after five quiet minutes.
+1. **When you pause for a moment** — phrase rules for your writing style and the [Harper](https://github.com/Automattic/harper) checker read the sentences you changed.
+2. **Right after that** — a grammar model bundled with the extension reads each finished sentence. The one you are still writing waits for a longer pause. It uses no network and no tokens. It is loaded when you start writing and unloaded after five quiet minutes.
 3. **Only if you connect a model** — sentences the bundled model is unsure about go to your model, one at a time. You can switch this to every paragraph in the options.
 
 The bundled model makes the download about 100 MB.

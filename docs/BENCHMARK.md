@@ -23,12 +23,12 @@ These are headless measurements on one desktop CPU thread. Loading the model add
 
 `bun run bench` types the same 180-word draft at a human pace into the built extension and reads the processor time of the browser's processes. The page figure is what remains after subtracting a session with the extension turned off for the site.
 
-| Processor time           |  0.2.0 |   0.3.0 | Change |
-| ------------------------ | -----: | ------: | -----: |
-| Word checks and messages |  5.6 s |   1.2 s |   −79% |
-| Grammar model            |  1.9 s |   1.4 s |   −23% |
-| Work in the page         |  2.9 s |   0.6 s |   −78% |
-| Total                    | 10.3 s |   3.2 s |   −69% |
+| Processor time           |  0.2.0 | 0.3.0 | Change |
+| ------------------------ | -----: | ----: | -----: |
+| Word checks and messages |  5.6 s | 1.2 s |   −79% |
+| Grammar model            |  1.9 s | 1.4 s |   −23% |
+| Work in the page         |  2.9 s | 0.6 s |   −78% |
+| Total                    | 10.3 s | 3.2 s |   −69% |
 
 Each column is one run of about three minutes on a desktop with an AMD Ryzen 9 8945HS. Opening a long draft (1.3 s), loading the model (2.6 s) and memory (about 640 MB) did not change. An idle editor uses next to nothing.
 

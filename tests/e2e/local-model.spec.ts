@@ -1,5 +1,5 @@
 import { chat, json, startContractProvider } from './contract-provider';
-import { configureModel } from './model-setup';
+import { configureModel, setModelChecks } from './model-setup';
 import { getSiteWorld } from './site-world';
 import { expect, test } from './support';
 import { useToolbar } from './toolbar';
@@ -23,9 +23,7 @@ test('checks grammar on the device and asks the connected model only about uncer
     await page.goto(site.url);
     const options = await configureModel(context, page, id, mock.origin);
     await options.bringToFront();
-    await options
-      .getByRole('radio', { name: /Only when the on-device check is unsure/ })
-      .check();
+    await setModelChecks(options, /Only when the on-device check is unsure/);
     await options.getByText('Professional').click();
     await page.bringToFront();
     await useToolbar(context, page, id, (toolbar) =>

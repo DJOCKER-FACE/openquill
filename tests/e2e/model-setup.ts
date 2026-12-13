@@ -1,6 +1,13 @@
 import type { BrowserContext, Page } from '@playwright/test';
 import { expect } from './support';
 
+export async function setModelChecks(options: Page, name: RegExp) {
+  const choice = options.getByRole('radio', { name });
+  await choice.click();
+  await expect(choice).toBeChecked();
+  await expect(choice).toBeEnabled();
+}
+
 export async function configureModel(
   context: BrowserContext,
   page: Page,
@@ -15,7 +22,7 @@ export async function configureModel(
   await options.getByRole('button', { name: 'Save profile' }).click();
   await expect(options.getByText('Provider profile saved.')).toBeVisible();
   // Most specs need the model to see every paragraph, not just the uncertain ones.
-  await options.getByRole('radio', { name: /On everything I write/ }).check();
+  await setModelChecks(options, /On everything I write/);
   await page.bringToFront();
   return options;
 }

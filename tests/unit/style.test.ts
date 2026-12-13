@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import { combineSuggestions } from '../../src/local/combine';
 import { literalRanges } from '../../src/local/literals';
 import { chooseSpelling } from '../../src/local/spelling';
-import { checkStyle } from '../../src/local/style';
+import { checkStyle, polishSelection } from '../../src/local/style';
 import { parseLocalPreferences } from '../../src/settings/local';
 import type { WritingStyle } from '../../src/settings/style';
 import type { SuggestionCandidate } from '../../src/suggestions/model';
@@ -60,6 +60,19 @@ describe('writing styles', () => {
     expect(checkStyle(text, 'concise')).toEqual([]);
     expect(literalRanges(text).length).toBeGreaterThan(1);
   });
+
+  it('polishes complete phrases in the selection and keeps surrounding context', () => {
+    const text =
+      'She wrote "in order to win". They provided assistance to us in a timely manner.';
+    const quote = text.indexOf('in order to');
+    expect(
+      polishSelection(text, { start: quote, end: quote + 11 }, 'natural'),
+    ).toBe('in order to');
+    const start = text.indexOf('provided');
+    expect(polishSelection(text, { start, end: text.length }, 'natural')).toBe(
+      'helped us promptly.',
+    );
+  });
 });
 
 describe('spelling choices', () => {
@@ -68,6 +81,9 @@ describe('spelling choices', () => {
     ['labled', ['ladled', 'labeled', 'label'], 'labeled'],
     ['suprise', ['sunrise', 'surprise', 'sprite'], 'surprise'],
     ['wich', ['wish', 'which', 'wick'], 'which'],
+    ['dont', ['dent', 'don', "don't"], "don't"],
+    ['thats', ["that's", 'thaws', 'that'], "that's"],
+    ['hte', ['hate', 'he', 'the'], 'the'],
   ])('prefers the likely slip for %s', (typed, options, expected) => {
     expect(chooseSpelling(typed, options)).toBe(expected);
   });
@@ -88,6 +104,10 @@ describe('combining checks', () => {
     const advice = candidate(text, 'recieve it', 'get it', 'clarity');
     expect(combineSuggestions([advice], [grammar], [guess])).toEqual([grammar]);
     expect(combineSuggestions([grammar], [spelling])).toEqual([spelling]);
+    const draft = 'I want a carr';
+    const context = candidate(draft, 'carr', 'career', 'grammar');
+    const near = candidate(draft, 'carr', 'car', 'spelling');
+    expect(combineSuggestions([context], [near])).toEqual([near]);
   });
 
   it('carries suggestions through edits elsewhere and drops the edited word', () => {

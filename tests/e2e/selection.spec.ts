@@ -8,6 +8,7 @@ import {
 import { configureModel } from './model-setup';
 import { getSiteWorld } from './site-world';
 import { expect, test } from './support';
+import { manageExtension } from './toolbar';
 
 type World = Awaited<ReturnType<typeof getSiteWorld>>;
 
@@ -27,7 +28,9 @@ async function clickTool(page: Page, world: World, label: string) {
         )
           .filter((button) => !button.disabled)
           .map((button) => ({
-            label: button.textContent?.trim(),
+            label:
+              button.getAttribute('aria-label')?.split(':')[0] ??
+              button.textContent?.trim(),
             rect: button.getBoundingClientRect().toJSON(),
           })),
       )
@@ -36,6 +39,31 @@ async function clickTool(page: Page, world: World, label: string) {
   const rect = await bounds();
   await page.mouse.click(rect.x + rect.width / 2, rect.y + rect.height / 2);
 }
+
+test('polishes several phrases together without a provider', async ({
+  extension: { context, id },
+  site,
+}) => {
+  const page = context.pages()[0]!;
+  await page.goto(site.url);
+  const world = await getSiteWorld(page, id);
+  try {
+    const draft = page.locator('#draft');
+    const original =
+      'In the event that it rains, we can make a decision in the near future.';
+    const replacement = 'If it rains, we can decide soon.';
+    await draft.fill(original);
+    await page.keyboard.press('Control+a');
+    await clickTool(page, world, 'Polish on device');
+    await expect(draft).toHaveValue(original);
+    await clickTool(page, world, 'Apply');
+    await expect(draft).toHaveValue(replacement);
+    await page.keyboard.press('Control+z');
+    await expect(draft).toHaveValue(original);
+  } finally {
+    await world.close();
+  }
+});
 
 test('keyboard selection previews an explicit improve request and applies one native undoable edit', async ({
   extension: { context, id },
@@ -173,8 +201,8 @@ test('mouse selection supports custom tone, retry and a plain-text copy fallback
       expect(mock.requests.map(rewriteInput)).toEqual([expected, expected]);
       expect(
         await world.overlay((root) =>
-          [...root.querySelectorAll('.selection-tools button')].some(
-            (button) => button.textContent === 'Apply',
+          [...root.querySelectorAll('.selection-tools button')].some((button) =>
+            button.matches('.selection-diff'),
           ),
         ),
       ).toBe(false);
@@ -300,8 +328,8 @@ test('offers copy for a multi-paragraph rewrite when native replacement drops ri
       );
       expect(
         await world.overlay((root) =>
-          [...root.querySelectorAll('.selection-tools button')].some(
-            (button) => button.textContent === 'Apply',
+          [...root.querySelectorAll('.selection-tools button')].some((button) =>
+            button.matches('.selection-diff'),
           ),
         ),
       ).toBe(false);
@@ -349,7 +377,7 @@ test('cancels pending rewrites and rejects changed selection or authorization be
   });
   try {
     await page.goto(site.url);
-    const options = await configureModel(context, page, id, mock.origin);
+    await configureModel(context, page, id, mock.origin);
     const world = await getSiteWorld(page, id);
     try {
       const draft = page.locator('#draft');
@@ -411,10 +439,7 @@ test('cancels pending rewrites and rejects changed selection or authorization be
       await select();
       await clickTool(page, world, 'Improve');
       await clickTool(page, world, 'Apply');
-      const allowed = await options.evaluate(() =>
-        chrome.permissions.remove({ origins: ['http://127.0.0.1/*'] }),
-      );
-      expect(allowed).toBe(true);
+      await manageExtension(context, id, 'withhold-sites');
       await world.evaluate('globalThis.releaseApply()');
       await expect(page.locator('[data-openquill-host]')).toHaveCount(0);
       await expect(draft).toHaveValue(initial);

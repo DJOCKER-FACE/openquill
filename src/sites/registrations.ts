@@ -1,44 +1,54 @@
+import type { Settings } from '../settings/storage';
+import { everySite, getSite } from './policy';
+
 const id = 'openquill-site';
 const script = 'site-agent.js';
 
-export async function reconcileRegistration(matches: string[]): Promise<void> {
+/** Run on every site the browser allows, except the ones the user turned off. */
+export async function reconcileRegistration(
+  active: boolean,
+  off: string[],
+): Promise<void> {
   const [existing] = await chrome.scripting.getRegisteredContentScripts({
     ids: [id],
   });
-  if (!matches.length) {
+  if (!active) {
     if (existing)
       await chrome.scripting.unregisterContentScripts({ ids: [id] });
     return;
   }
-  const registration: chrome.scripting.RegisteredContentScript = {
-    id,
-    matches,
-    js: [script],
-    runAt: 'document_idle',
-    persistAcrossSessions: true,
-    allFrames: true,
-    matchOriginAsFallback: true,
-  };
-  if (existing) {
-    if (
-      JSON.stringify(existing.matches?.sort()) !== JSON.stringify(matches) ||
-      !existing.allFrames ||
-      !existing.matchOriginAsFallback
-    ) {
-      await chrome.scripting.updateContentScripts([registration]);
-    }
-  } else {
-    await chrome.scripting.registerContentScripts([registration]);
-  }
+  const excludeMatches = off.sort();
+  if (
+    existing &&
+    JSON.stringify(existing.matches?.sort()) === JSON.stringify(everySite) &&
+    JSON.stringify(existing.excludeMatches?.sort() ?? []) ===
+      JSON.stringify(excludeMatches)
+  )
+    return;
+  // Replace it: an update cannot clear the excluded sites.
+  if (existing) await chrome.scripting.unregisterContentScripts({ ids: [id] });
+  await chrome.scripting.registerContentScripts([
+    {
+      id,
+      matches: everySite,
+      ...(excludeMatches.length && { excludeMatches }),
+      js: [script],
+      runAt: 'document_idle',
+      persistAcrossSessions: true,
+      allFrames: true,
+      matchOriginAsFallback: true,
+    },
+  ]);
 }
 
-/** Refresh existing open documents after a grant or resume. Navigation handles future documents. */
-export async function attachOpenTabs(matches: string[]): Promise<void> {
-  if (!matches.length) return;
-  const tabs = await chrome.tabs.query({ url: matches });
+/** Reach documents that are already open. Navigation handles future documents. */
+export async function attachOpenTabs({ off }: Settings): Promise<void> {
+  const tabs = await chrome.tabs.query({ url: everySite });
   await Promise.allSettled(
-    tabs.map(async ({ id: tabId }) => {
-      if (tabId === undefined) return;
+    tabs.map(async ({ id: tabId, url, discarded }) => {
+      const site = getSite(url);
+      if (tabId === undefined || discarded || !site || off[site.pattern])
+        return;
       const files = [script];
       try {
         await chrome.scripting.executeScript({

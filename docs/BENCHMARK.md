@@ -13,7 +13,7 @@ Exact scores match the annotated span and accepted replacement. Lenient scores a
 | Dev     | harper-only |         6 / 4 / 18 |     60.0% |  25.0% |      46.9% |        54.7% |       0 / 19 (0.0%) |      8 / 16 ms |
 | Dev     | on-device   |         18 / 2 / 6 |     90.0% |  75.0% |      86.5% |        91.3% |       0 / 19 (0.0%) |    81 / 144 ms |
 | Holdout | harper-only |        15 / 8 / 25 |     65.2% |  37.5% |      56.8% |        64.4% |       3 / 31 (9.7%) |      5 / 14 ms |
-| Holdout | on-device   |        34 / 12 / 6 |     73.9% |  85.0% |      75.9% |        80.4% |       2 / 31 (6.5%) |    95 / 183 ms |
+| Holdout | on-device   |        34 / 12 / 6 |     73.9% |  85.0% |      75.9% |        80.4% |       2 / 31 (6.5%) |   103 / 244 ms |
 
 The rules were tuned on dev, so the holdout row is the fair one. Its 95% bootstrap interval for F₀.₅ is 62.8% to 87.6%. On holdout the bundled model was unsure about 14 of 84 drafts, which is what it would pass on to a connected model. It matched only 3 of 16 optional style edits. Broader rewording is still a job for a connected model.
 

@@ -2,7 +2,6 @@ import type { Page } from '@playwright/test';
 import { presentReview } from './native-review';
 import { getSiteWorld, tabTo, type SiteWorld } from './site-world';
 import { expect, test } from './support';
-import { consentToHost, useToolbar } from './toolbar';
 
 async function accept(page: Page, world: SiteWorld, original: string) {
   await expect
@@ -18,14 +17,9 @@ async function accept(page: Page, world: SiteWorld, original: string) {
 }
 
 test.beforeEach(async ({ extension, site }) => {
-  const { context, id } = extension;
+  const { context } = extension;
   const page = context.pages()[0]!;
   await page.goto(site.url);
-  await consentToHost(context, id, 'http://127.0.0.1/*');
-  await useToolbar(context, page, id, async (popup) => {
-    await popup.click('Enable on this site');
-    await expect(page.locator('[data-openquill-host]')).toHaveCount(1);
-  });
   await page.bringToFront();
 });
 

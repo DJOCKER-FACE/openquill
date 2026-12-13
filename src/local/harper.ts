@@ -7,7 +7,7 @@ import {
 } from 'harper.js';
 import type { LocalPreferences } from '../settings/local';
 import { convertHarperFindings, type HarperFinding } from './convert';
-import { chooseSpelling } from './spelling';
+import { chooseSpelling, commonSlips, contractions } from './spelling';
 
 async function createLinter(binary: BinaryModule, dialect: Dialect) {
   const linter = new LocalLinter({ binary, dialect });
@@ -21,8 +21,35 @@ async function createLinter(binary: BinaryModule, dialect: Dialect) {
   return linter;
 }
 
+/** Keep the words the dictionary knows, asking about each word once. */
+function createWordFilter(linter: LocalLinter) {
+  const known = new Map<string, boolean>();
+  return async (words: readonly string[]) => {
+    if (known.size > 2000) known.clear();
+    const asked = words.filter((word) => !known.has(word));
+    if (asked.length) {
+      const unknown = new Set<string>();
+      const lints = await linter.lint(asked.join('\n\n'), {
+        language: 'plaintext',
+      });
+      for (const lint of lints) {
+        if (['Spelling', 'Typo'].includes(lint.lint_kind()))
+          unknown.add(lint.get_problem_text());
+        lint.free();
+      }
+      for (const word of asked) known.set(word, !unknown.has(word));
+    }
+    return words.filter((word) => known.get(word));
+  };
+}
+
+async function createChecker(binary: BinaryModule, dialect: Dialect) {
+  const linter = await createLinter(binary, dialect);
+  return { linter, knownWords: createWordFilter(linter) };
+}
+
 export function createHarperChecker(loadBinary: () => BinaryModule) {
-  const linters = new Map<Dialect, Promise<LocalLinter>>();
+  const linters = new Map<Dialect, ReturnType<typeof createChecker>>();
   let binary: BinaryModule | undefined;
 
   return async (
@@ -34,40 +61,47 @@ export function createHarperChecker(loadBinary: () => BinaryModule) {
     let linter = linters.get(dialect);
     if (!linter) {
       binary ??= loadBinary();
-      linter = createLinter(binary, dialect);
+      linter = createChecker(binary, dialect);
       linters.set(dialect, linter);
       void linter.catch(() => linters.delete(dialect));
     }
-    const lints = await (await linter).lint(text, { language: 'plaintext' });
+    const { linter: harper, knownWords } = await linter;
+    const lints = await harper.lint(text, { language: 'plaintext' });
     const findings: HarperFinding[] = [];
     try {
       for (const lint of lints) {
         const suggestions = lint.suggestions();
         const span = lint.span();
         try {
-          const kind = lint.lint_kind();
           const original = lint.get_problem_text();
-          const spelling =
-            kind === 'Spelling' &&
-            chooseSpelling(
-              original,
-              suggestions.map((item) => item.get_replacement_text()),
-            );
-          const [suggestion] =
-            kind === 'Spelling'
-              ? suggestions.filter(
-                  (item) => item.get_replacement_text() === spelling,
-                )
-              : suggestions;
-          if (suggestion) {
+          const options = suggestions.map((item) =>
+            item.get_replacement_text(),
+          );
+          const contraction = contractions[original];
+          // Harper offers to split some unknown words ("tiem" to "ti em"). Look for a typo instead.
+          const split =
+            lint.lint_kind() === 'Typo' &&
+            options[0]?.replace(' ', '') === original;
+          const kind = contraction || split ? 'Spelling' : lint.lint_kind();
+          const replacement =
+            contraction ??
+            (kind === 'Spelling'
+              ? chooseSpelling(original, [
+                  ...(split ? [] : options),
+                  ...(await knownWords(commonSlips(original))),
+                ])
+              : options[0]);
+          if (replacement !== undefined) {
             findings.push({
               start: span.start,
               end: span.end,
               kind,
               original,
               reason: lint.message(),
-              replacement: suggestion.get_replacement_text(),
-              insertAfter: suggestion.kind() === SuggestionKind.InsertAfter,
+              replacement,
+              insertAfter:
+                kind !== 'Spelling' &&
+                suggestions[0]?.kind() === SuggestionKind.InsertAfter,
             });
           }
         } finally {

@@ -177,6 +177,35 @@ header {
   white-space: pre-wrap;
 }
 
+.suggestion-change {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 6px 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--sunken);
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
+.diff.suggestion-change {
+  padding-inline-end: 36px;
+}
+
+.change-icon {
+  position: absolute;
+  inset-block-start: 9px;
+  inset-inline-end: 9px;
+  display: flex;
+  color: var(--accent);
+}
+
+.suggestion-change:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--added);
+}
+
 .diff .context {
   color: var(--muted);
 }
@@ -256,11 +285,6 @@ ins {
 
 .alternative .reason {
   margin-bottom: 8px;
-}
-
-.alternative .action {
-  margin-left: -13px;
-  color: var(--accent);
 }
 
 .selection-tools {
@@ -369,6 +393,10 @@ ins {
   background: var(--sunken);
   white-space: pre-wrap;
   unicode-bidi: plaintext;
+}
+
+.selection-panel button.selection-diff {
+  margin: 8px 0 14px;
 }
 
 @media (forced-colors: active) {

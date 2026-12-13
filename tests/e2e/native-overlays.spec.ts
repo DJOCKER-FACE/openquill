@@ -1,17 +1,11 @@
 import { presentReview } from './native-review';
 import { getSiteWorld, tabTo } from './site-world';
 import { expect, test } from './support';
-import { consentToHost, useToolbar } from './toolbar';
 
 test.beforeEach(async ({ extension, site }) => {
-  const { context, id } = extension;
+  const { context } = extension;
   const page = context.pages()[0]!;
   await page.goto(site.url);
-  await consentToHost(context, id, 'http://127.0.0.1/*');
-  await useToolbar(context, page, id, async (popup) => {
-    await popup.click('Enable on this site');
-    await expect(page.locator('[data-openquill-host]')).toHaveCount(1);
-  });
   await page.bringToFront();
 });
 
@@ -142,6 +136,85 @@ for (const width of [650, 730]) {
     }
   });
 }
+
+test('opens a suggestion by pointing at the word and puts it away again', async ({
+  extension,
+}) => {
+  const page = extension.context.pages()[0]!;
+  const world = await getSiteWorld(page, extension.id);
+  const draft = page.locator('#draft');
+  try {
+    await draft.evaluate((element) => {
+      element.style.cssText = 'width:600px;font:20px/27px monospace;';
+    });
+    const text = 'I saw teh cat in order to pet it.';
+    await draft.fill(text);
+    const fixture = await presentReview(world, text);
+    expect(await fixture.present()).toBe(true);
+    const selectors = ['.mark', '.card', '.suggestion-change'] as const;
+    const rects = async (selector: (typeof selectors)[number]) => {
+      const found = await world.overlay((root) =>
+        ['.mark', '.card', '.suggestion-change'].map((selector) =>
+          [...root.querySelectorAll(selector)].map(
+            (node) => node.getBoundingClientRect().toJSON() as DOMRect,
+          ),
+        ),
+      );
+      return found![selectors.indexOf(selector)]!;
+    };
+    await expect.poll(async () => (await rects('.mark')).length).toBe(2);
+    const [first, second] = await rects('.mark');
+    const point = (rect: DOMRect) =>
+      page.mouse.move(rect.x + rect.width / 2, rect.y - 4);
+    const cards = async () => (await rects('.card')).length;
+    const position = () =>
+      world.overlay((root) => root.querySelector('.position')?.textContent);
+
+    await page.mouse.move(2, 2);
+    await point(first!);
+    await expect.poll(position).toBe('1 of 2');
+    await expect(draft).toBeFocused();
+    await point(second!);
+    await expect.poll(position).toBe('2 of 2');
+
+    // The card survives the trip to it, and goes away with the pointer.
+    const card = (await rects('.card'))[0]!;
+    await page.mouse.move(card.x + 30, card.y + 20, { steps: 4 });
+    await page.waitForTimeout(500);
+    expect(await cards()).toBe(1);
+    await page.mouse.move(2, 2);
+    await expect.poll(cards).toBe(0);
+    await expect(draft).toBeFocused();
+
+    // Passing over a word is not enough.
+    await point(first!);
+    await page.mouse.move(2, 2);
+    await page.waitForTimeout(300);
+    expect(await cards()).toBe(0);
+
+    // Escape holds while the pointer stays on the word.
+    await point(first!);
+    await expect.poll(cards).toBe(1);
+    await page.keyboard.press('Escape');
+    await expect.poll(cards).toBe(0);
+    await page.mouse.move(first!.x + 4, first!.y - 4);
+    await page.waitForTimeout(300);
+    expect(await cards()).toBe(0);
+
+    // The replacement itself applies the fix, right from a hover card.
+    await page.mouse.move(2, 2);
+    await point(first!);
+    await expect.poll(cards).toBe(1);
+
+    const [change] = await rects('.suggestion-change');
+    await page.mouse.move(change!.x + 10, change!.y + 8, { steps: 4 });
+    await page.mouse.click(change!.x + 10, change!.y + 8);
+    await expect(draft).toHaveValue('I saw the cat in order to pet it.');
+    await expect(draft).toBeFocused();
+  } finally {
+    await world.close();
+  }
+});
 
 test('tracks RTL, zoom, typography and keyboard review with focus restoration', async ({
   extension,

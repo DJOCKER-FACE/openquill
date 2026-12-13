@@ -1,7 +1,7 @@
 import { chat, json, startContractProvider } from './contract-provider';
 import { getSiteWorld } from './site-world';
 import { expect, test } from './support';
-import { consentToHost, useToolbar } from './toolbar';
+import { manageExtension, useToolbar } from './toolbar';
 
 test('configures, probes and isolates OpenAI-compatible profiles and cancels checks on disable', async ({
   extension,
@@ -22,11 +22,8 @@ test('configures, probes and isolates OpenAI-compatible profiles and cancels che
   const key = 'extension-test-key';
   try {
     await page.goto(site.url);
-    await consentToHost(context, id, 'http://127.0.0.1/*');
-    await useToolbar(context, page, id, async (toolbar) => {
-      await toolbar.click('Enable on this site');
-      await expect(page.locator('[data-openquill-host]')).toHaveCount(1);
-    });
+    await page.locator('#draft').focus();
+    await expect(page.locator('[data-openquill-host]')).toHaveCount(1);
     const options = await context.newPage();
     await options.goto(`chrome-extension://${id}/options.html`);
     await options.getByLabel('Provider preset').selectOption('custom');
@@ -164,6 +161,7 @@ test('shows URL, authentication and connectivity failures in options', async ({
   try {
     const options = context.pages()[0]!;
     await options.goto(`chrome-extension://${id}/options.html`);
+    await manageExtension(context, id, 'withhold-sites');
     const denied = await options.evaluate(
       (baseUrl) =>
         chrome.runtime.sendMessage({
@@ -184,7 +182,7 @@ test('shows URL, authentication and connectivity failures in options', async ({
       payload: { ok: false, error: 'permission' },
     });
     expect(mock.requests).toHaveLength(0);
-    await consentToHost(context, id, 'http://127.0.0.1/*');
+    await manageExtension(context, id, 'allow-sites');
     await options.getByLabel('Provider preset').selectOption('custom');
     await options.getByLabel('API base URL').fill('http://example.com/v1');
     await options.getByRole('button', { name: 'Save profile' }).click();

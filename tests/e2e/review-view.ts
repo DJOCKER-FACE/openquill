@@ -89,6 +89,7 @@ export async function attachReviewView(context: BrowserContext, id: string) {
     },
     count: () =>
       evaluate<string>("document.querySelector('.count')?.textContent"),
+    isOpen: async () => Boolean(await find()),
     close: () => cdp.send('Target.closeTarget', { targetId }),
     detach: () => cdp.detach(),
   };

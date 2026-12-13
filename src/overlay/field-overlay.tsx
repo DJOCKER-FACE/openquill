@@ -30,6 +30,9 @@ import type { SelectionView } from '../selection/review';
 /** How long drawing waits for the writer when no mark has moved, and at most. */
 const calm = { pause: 250, limit: 2000 };
 
+/** Resting on a word opens its card; leaving gives time to reach the card. */
+const hover = { open: 120, close: 300 };
+
 type Mark = { suggestion: ReviewCandidate; rect: Rect };
 
 export function createFieldOverlay(document: Document) {
@@ -95,6 +98,11 @@ export function createFieldOverlay(document: Document) {
     let marks: Mark[] = [];
     let selected: ReviewCandidate | undefined;
     let hovered: ReviewCandidate | undefined;
+    /** The card was opened by pointing, so it goes away with the pointer. */
+    let peeking = false;
+    /** Escape put this card away; the pointer has to leave the word first. */
+    let dismissedHover: ReviewCandidate | undefined;
+    let hoverTimer: { id: number; target?: ReviewCandidate } | undefined;
     let located: ReviewCandidate | undefined;
     let openedAt: { revision: number; restore: () => void } | undefined;
     let press: { x: number; y: number; selectedText: boolean } | undefined;
@@ -200,7 +208,7 @@ export function createFieldOverlay(document: Document) {
       showBadge(Boolean(field));
       const card = controls.firstElementChild as HTMLElement | null;
       if (!field) {
-        if (card) close(true);
+        if (card) close(!peeking);
         return;
       }
       const gap = 6;
@@ -250,7 +258,51 @@ export function createFieldOverlay(document: Document) {
       };
     }
 
+    function cancelHover() {
+      clearTimeout(hoverTimer?.id);
+      hoverTimer = undefined;
+    }
+
+    /** Follow the pointer: show the card for `target`, or put a hovered card away. */
+    function hoverTo(target: ReviewCandidate | undefined) {
+      if (target === selected || (!target && !peeking)) {
+        cancelHover();
+        return;
+      }
+      if (hoverTimer && hoverTimer.target === target) return;
+      cancelHover();
+      hoverTimer = {
+        target,
+        id: window.setTimeout(
+          () => {
+            hoverTimer = undefined;
+            // Someone using the card's buttons by keyboard keeps it.
+            if (controls.contains(root.activeElement)) return;
+            if (!target) close(false);
+            else if (hints.includes(target)) {
+              open(target, false);
+              peeking = selected === target;
+            }
+          },
+          target ? hover.open : hover.close,
+        ),
+      };
+    }
+
+    function inCard(x: number, y: number) {
+      const card = controls.firstElementChild?.getBoundingClientRect();
+      return Boolean(
+        card &&
+        x >= card.left &&
+        x <= card.right &&
+        y >= card.top &&
+        y <= card.bottom,
+      );
+    }
+
     function close(restore: boolean) {
+      cancelHover();
+      peeking = false;
       const bookmark = openedAt;
       selected = undefined;
       openedAt = undefined;
@@ -303,6 +355,8 @@ export function createFieldOverlay(document: Document) {
     function open(suggestion: ReviewCandidate, keyboard: boolean) {
       const snapshot = read();
       if (!snapshot) return;
+      cancelHover();
+      peeking = false;
       const edit = {
         ...suggestion,
         fieldId: snapshot.fieldId,
@@ -404,6 +458,14 @@ export function createFieldOverlay(document: Document) {
             document.activeElement !== host)
         )
           return;
+        // Typing on means the writer is done looking.
+        if (
+          control.contains(deepActiveElement(document)) &&
+          !['Escape', 'Alt', 'Control', 'Meta', 'Shift'].includes(event.key)
+        ) {
+          cancelHover();
+          if (peeking) close(false);
+        }
         if (
           event.key === 'Escape' &&
           selectionView &&
@@ -419,6 +481,7 @@ export function createFieldOverlay(document: Document) {
         ) {
           event.preventDefault();
           event.stopPropagation();
+          dismissedHover = hovered;
           close(true);
         } else if (
           event.altKey &&
@@ -448,6 +511,18 @@ export function createFieldOverlay(document: Document) {
           event.buttons === 0 && event.composedPath().includes(control)
             ? hitRect(marks, event.clientX, event.clientY)?.suggestion
             : undefined;
+        if (event.pointerType !== 'touch' && event.buttons === 0) {
+          const { clientX: x, clientY: y } = event;
+          if (event.composedPath().includes(host) && inCard(x, y))
+            cancelHover();
+          else if (
+            !item ||
+            (item !== dismissedHover &&
+              (!selectionView || selectionView.mode === 'toolbar'))
+          )
+            hoverTo(item);
+        }
+        if (item !== dismissedHover) dismissedHover = undefined;
         if (item === hovered) return;
         hovered = item;
         schedule();
@@ -459,6 +534,7 @@ export function createFieldOverlay(document: Document) {
       (event) => {
         press = undefined;
         if (event.composedPath().includes(host)) return;
+        cancelHover();
         if (selected) close(false);
         if (event.button === 0 && event.composedPath().includes(control)) {
           press = {
@@ -488,6 +564,12 @@ export function createFieldOverlay(document: Document) {
         if (hit && hints.includes(hit.suggestion)) open(hit.suggestion, false);
       },
       capture,
+    );
+
+    document.documentElement.addEventListener(
+      'pointerleave',
+      () => hoverTo(undefined),
+      { signal: events.signal },
     );
 
     const resize = new ResizeObserver(schedule);
@@ -614,6 +696,7 @@ export function createFieldOverlay(document: Document) {
       },
       dispose() {
         events.abort();
+        cancelHover();
         cancelAnimationFrame(frame);
         clearTimeout(rest?.timer);
         resize.disconnect();

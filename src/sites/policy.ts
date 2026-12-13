@@ -1,5 +1,7 @@
 import type { Settings } from '../settings/storage';
 
+export const everySite = ['http://*/*', 'https://*/*'];
+
 export type Site = { origin: string; host: string; pattern: string };
 export type SiteStatus = {
   site: Site | null;
@@ -40,7 +42,7 @@ export function siteStatus(
     site,
     granted,
     paused: settings.paused,
-    enabled: !!site && granted && settings.sites[site.pattern] === true,
+    enabled: !!site && granted && !settings.off[site.pattern],
   };
 }
 
@@ -98,7 +100,7 @@ export function isFrameEnabled(
   return (
     !settings.paused &&
     [scope.top.pattern, scope.frame.pattern].every(
-      (pattern) => settings.sites[pattern] === true && grants.has(pattern),
+      (pattern) => !settings.off[pattern] && grants.has(pattern),
     )
   );
 }

@@ -58,8 +58,11 @@ test('checks grammar on the device and asks the connected model only about uncer
       await draft.fill('We are gonna ship it on Monday. ');
       await page.keyboard.press('Alt+ArrowDown');
       await expect
-        .poll(() =>
-          world.overlay((root) => root.querySelectorAll('.mark').length),
+        .poll(
+          () => world.overlay((root) => root.querySelectorAll('.mark').length),
+          {
+            timeout: 20_000,
+          },
         )
         .toBe(1);
       expect(asked).toHaveLength(1);

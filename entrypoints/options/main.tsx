@@ -18,7 +18,7 @@ render(
         <p class="muted">
           {import.meta.env.FIREFOX
             ? 'To change it, open Add-ons and themes, then choose Manage Extension Shortcuts from the settings menu.'
-            : 'Opens the review panel for the draft you are writing.'}
+            : 'Ctrl+Alt+Shift+G (Ctrl+Cmd+Shift+G on a Mac) opens the review panel while you are on a page. You can set a second shortcut in the browser.'}
         </p>
       </div>
       {!import.meta.env.FIREFOX && (

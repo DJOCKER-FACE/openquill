@@ -10,6 +10,7 @@ import {
   planFieldEdit,
   sameSelection,
 } from '../fields/field-edit';
+import { polishSelection } from '../local/style';
 import {
   authorizeProviderEdit,
   providerErrorMessage,
@@ -29,10 +30,14 @@ type Action = { operation: Operation; tone?: string };
 export type SelectionView = {
   range: SelectionBookmark;
   original: string;
-  destination: string;
+  destination?: string;
   cancel: () => void;
 } & (
-  | { mode: 'toolbar'; pick: (operation: Operation) => void }
+  | {
+      mode: 'toolbar';
+      pick?: (operation: Operation) => void;
+      polish?: () => void;
+    }
   | { mode: 'tone'; submit: (tone: string) => void }
   | { mode: 'pending' }
   | { mode: 'error'; message: string; retry: () => void }
@@ -41,7 +46,7 @@ export type SelectionView = {
       replacement: string;
       apply?: () => void;
       copy: () => void;
-      retry: () => void;
+      retry?: () => void;
       busy: boolean;
       message: string;
     }
@@ -75,8 +80,7 @@ export function createSelectionReview({
         target: Omit<FieldEdit, 'replacement' | 'selection'> & {
           selection: SelectionBookmark;
         };
-        token: string;
-        destination: string;
+        token?: string;
         hidden: boolean;
       }
     | undefined;
@@ -103,7 +107,6 @@ export function createSelectionReview({
     if (
       !snapshot ||
       !selection ||
-      !provider?.profile ||
       selection.end - selection.start > rewriteLimit ||
       selection.start === selection.end ||
       intersectsProtectedSpan(snapshot, selection) ||
@@ -112,6 +115,10 @@ export function createSelectionReview({
       return;
     const original = snapshot.text.slice(selection.start, selection.end);
     if (!original.trim() || !original.isWellFormed()) return;
+    const polished = polishSelection(snapshot.text, selection, style);
+    const profile = provider?.profile;
+    const token = profile ? provider?.token : undefined;
+    if (polished === original && !profile) return;
     const target = {
       fieldId: snapshot.fieldId,
       revision: snapshot.revision,
@@ -122,8 +129,7 @@ export function createSelectionReview({
     };
     const saved = {
       target,
-      token: provider.token,
-      destination: provider.profile.baseUrl,
+      token: provider?.token,
       hidden: false,
     };
     session = saved;
@@ -156,25 +162,90 @@ export function createSelectionReview({
     const base = {
       range: selection,
       original,
-      destination: saved.destination,
+      destination: profile?.baseUrl,
       cancel,
     };
     render({
       ...base,
       mode: 'toolbar',
-      pick(operation) {
-        if (!current()) return;
-        if (operation === 'change-tone') {
-          render({
-            ...base,
-            mode: 'tone',
-            submit: (tone) => void run({ operation, tone }),
-          });
-        } else void run({ operation });
-      },
+      pick: token
+        ? (operation) => {
+            if (!current()) return;
+            if (operation === 'change-tone') {
+              render({
+                ...base,
+                mode: 'tone',
+                submit: (tone) => void run({ operation, tone }, token),
+              });
+            } else void run({ operation }, token);
+          }
+        : undefined,
+      polish:
+        polished !== original
+          ? () => {
+              if (!current()) return;
+              holdLiveChecks(true);
+              showPreview(polished, current);
+            }
+          : undefined,
     });
 
-    async function run(action: Action) {
+    function showPreview(
+      replacement: string,
+      relevant: () => FieldSnapshot | undefined,
+      remote?: {
+        token: string;
+        retry: () => void;
+        error: (message: string) => void;
+      },
+    ) {
+      const edit = { ...target, replacement };
+      const snapshot = relevant();
+      if (!snapshot || !planFieldEdit(snapshot, edit)) return;
+      let busy = false;
+      let message = '';
+      const preview = () =>
+        render({
+          ...base,
+          mode: 'preview',
+          replacement,
+          busy,
+          retry: remote?.retry,
+          message,
+          apply: canReplace(edit) ? () => void apply() : undefined,
+          copy: () => void copyResult(),
+        });
+      async function copyResult() {
+        if (busy || !relevant()) return;
+        busy = true;
+        preview();
+        const copied = await copy(replacement);
+        if (!relevant()) return;
+        message = copied ? 'Rewrite copied.' : 'Could not copy the rewrite.';
+        busy = false;
+        preview();
+      }
+      async function apply() {
+        if (busy || !relevant()) return;
+        if (remote) {
+          busy = true;
+          preview();
+          const allowed = await authorizeProviderEdit(remote.token, false);
+          if (!relevant()) return;
+          if (!allowed)
+            return remote.error(
+              'Provider access changed. Select the text again to rewrite it.',
+            );
+        }
+        saved.hidden = true;
+        replace(edit);
+        render();
+        holdLiveChecks(false);
+      }
+      preview();
+    }
+
+    async function run(action: Action, token: string) {
       if (!current()) return;
       request?.abort();
       const controller = new AbortController();
@@ -182,9 +253,11 @@ export function createSelectionReview({
       request = controller;
       holdLiveChecks(true);
       render({ ...base, mode: 'pending' });
-      const retry = () => void run(action);
+      const retry = () => void run(action, token);
       const relevant = () =>
-        !controller.signal.aborted && request === controller && current();
+        !controller.signal.aborted && request === controller
+          ? current()
+          : undefined;
       function error(message: string) {
         if (relevant()) render({ ...base, mode: 'error', message, retry });
       }
@@ -196,7 +269,7 @@ export function createSelectionReview({
             payload: {
               jobId,
               fieldId: target.fieldId,
-              token: saved.token,
+              token,
               input: {
                 text: original,
                 dialect,
@@ -217,48 +290,7 @@ export function createSelectionReview({
         const { replacement } = response.payload.value;
         if (replacement === original)
           return error('The provider returned the selection unchanged.');
-        const edit = { ...target, replacement };
-        const snapshot = current();
-        if (!snapshot || !planFieldEdit(snapshot, edit)) return;
-        let busy = false;
-        let message = '';
-        const preview = () =>
-          render({
-            ...base,
-            mode: 'preview',
-            replacement,
-            busy,
-            retry,
-            message,
-            apply: canReplace(edit) ? () => void apply() : undefined,
-            copy: () => void copyResult(),
-          });
-        async function copyResult() {
-          if (busy || !relevant()) return;
-          busy = true;
-          preview();
-          const copied = await copy(replacement);
-          if (!relevant()) return;
-          message = copied ? 'Rewrite copied.' : 'Could not copy the rewrite.';
-          busy = false;
-          preview();
-        }
-        async function apply() {
-          if (busy || !relevant()) return;
-          busy = true;
-          preview();
-          const allowed = await authorizeProviderEdit(saved.token, false);
-          if (!relevant()) return;
-          if (!allowed)
-            return error(
-              'Provider access changed. Select the text again to rewrite it.',
-            );
-          saved.hidden = true;
-          replace(edit);
-          render();
-          holdLiveChecks(false);
-        }
-        preview();
+        showPreview(replacement, relevant, { token, retry, error });
       } catch {
         error(
           timeout.aborted

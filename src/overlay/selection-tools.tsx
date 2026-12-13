@@ -19,7 +19,12 @@ export function SelectionTools({ view }: { view: SelectionView }) {
       tabIndex={-1}
       onPointerDown={(event) => {
         // Keep the native or rich editor selection intact for mouse actions.
-        if (event.target instanceof HTMLButtonElement) event.preventDefault();
+        if (
+          event.button === 0 &&
+          event.target instanceof Element &&
+          event.target.closest('button')
+        )
+          event.preventDefault();
       }}
       onKeyDown={(event) => {
         if (event.key === 'Escape') {
@@ -45,27 +50,38 @@ export function SelectionTools({ view }: { view: SelectionView }) {
     >
       {view.mode === 'toolbar' ? (
         <>
-          <div class="selection-actions">
-            <button type="button" onClick={() => view.pick('improve')}>
-              Improve
-            </button>
-            <button type="button" onClick={() => view.pick('shorten')}>
-              Shorten
-            </button>
-            <button type="button" onClick={() => view.pick('expand')}>
-              Expand
-            </button>
-            <button
-              type="button"
-              onClick={() => view.pick('change-tone')}
-              aria-haspopup="dialog"
-            >
-              Change tone
-            </button>
-          </div>
-          <p class="selection-destination">
-            Send selection to {view.destination}
-          </p>
+          {view.pick && (
+            <div class="selection-actions">
+              <button type="button" onClick={() => view.pick?.('improve')}>
+                Improve
+              </button>
+              <button type="button" onClick={() => view.pick?.('shorten')}>
+                Shorten
+              </button>
+              <button type="button" onClick={() => view.pick?.('expand')}>
+                Expand
+              </button>
+              <button
+                type="button"
+                onClick={() => view.pick?.('change-tone')}
+                aria-haspopup="dialog"
+              >
+                Change tone
+              </button>
+            </div>
+          )}
+          {view.destination && (
+            <p class="selection-destination">
+              Send selection to {view.destination}
+            </p>
+          )}
+          {view.polish && (
+            <div class="selection-actions">
+              <button type="button" onClick={view.polish}>
+                Polish on device
+              </button>
+            </div>
+          )}
         </>
       ) : (
         <>
@@ -173,14 +189,33 @@ function Preview({
     view.original,
     view.replacement,
   );
+  const change = (
+    <>
+      {prefix}
+      {removed && <del>{removed}</del>}
+      {added && <ins>{added}</ins>}
+      {suffix}
+    </>
+  );
   return (
     <>
-      <p class="selection-diff" aria-label="Proposed changes" dir="auto">
-        {prefix}
-        {removed && <del>{removed}</del>}
-        {added && <ins>{added}</ins>}
-        {suffix}
-      </p>
+      {view.apply ? (
+        <button
+          class="selection-diff suggestion-change"
+          type="button"
+          aria-label={`Apply: ${view.replacement}`}
+          title="Apply rewrite"
+          dir="auto"
+          disabled={view.busy}
+          onClick={view.apply}
+        >
+          {change}
+        </button>
+      ) : (
+        <p class="selection-diff" dir="auto">
+          {change}
+        </p>
+      )}
       {!view.apply && (
         <p class="selection-note">
           This editor requires a manual paste for this rewrite.
@@ -188,24 +223,16 @@ function Preview({
       )}
       {view.message && <p role="status">{view.message}</p>}
       <div class="actions">
-        {view.apply && (
+        {view.retry && (
           <button
-            class="action primary"
+            class="action"
             type="button"
             disabled={view.busy}
-            onClick={view.apply}
+            onClick={view.retry}
           >
-            Apply
+            Retry
           </button>
         )}
-        <button
-          class="action"
-          type="button"
-          disabled={view.busy}
-          onClick={view.retry}
-        >
-          Retry
-        </button>
         <button
           class="action"
           type="button"

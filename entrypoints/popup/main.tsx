@@ -2,7 +2,7 @@ import { render } from 'preact';
 import { openReviewPanel } from '../../src/panel/open';
 import { useEffect, useState } from 'preact/hooks';
 import type { Response, UiRequest } from '../../src/messages';
-import type { SiteStatus } from '../../src/sites/policy';
+import { everySite, type SiteStatus } from '../../src/sites/policy';
 import { sendProviderRequest } from '../../src/providers/client';
 import type { SiteProviderState } from '../../src/providers/messages';
 import { requestLocal } from '../../src/local/review';
@@ -85,9 +85,9 @@ function Popup() {
       if (
         enabled &&
         !state.granted &&
-        !(await chrome.permissions.request({ origins: [pattern] }))
+        !(await chrome.permissions.request({ origins: everySite }))
       ) {
-        setError('Chrome site access was declined.');
+        setError('Your browser did not allow access to websites.');
         return;
       }
       await send({
@@ -164,29 +164,45 @@ function Popup() {
       </header>
       {error && <p role="alert">{error}</p>}
       {state && (
-        <section class="card row" aria-label="This site">
-          <div>
-            <strong>{state.site?.host ?? 'This page'}</strong>
-            <p class="muted" role="status">
-              {!state.site
-                ? 'Site access is unavailable on this page.'
-                : state.paused
-                  ? 'Paused globally'
-                  : state.enabled
-                    ? 'Checking as you write'
-                    : 'Turned off'}
-            </p>
-          </div>
-          {state.site && (
+        <section class="card" aria-label="Where to check">
+          <div class="row">
+            <div>
+              <strong>Check my writing</strong>
+              <p class="muted">{state.paused ? 'Off' : 'On all websites'}</p>
+            </div>
             <Toggle
-              on={state.enabled && !state.paused}
-              label={
-                state.enabled ? 'Disable on this site' : 'Enable on this site'
-              }
+              on={!state.paused}
+              label={state.paused ? 'Enable everywhere' : 'Disable everywhere'}
               disabled={busy}
-              onClick={() => void setSite()}
+              onClick={() => void setPaused()}
             />
-          )}
+          </div>
+          <div class="row site">
+            <div>
+              <strong>{state.site?.host ?? 'This page'}</strong>
+              <p class="muted" role="status">
+                {!state.site
+                  ? 'Browsers do not allow extensions on this page.'
+                  : state.paused
+                    ? 'Off everywhere'
+                    : state.enabled
+                      ? 'Checking as you write'
+                      : state.granted
+                        ? 'Turned off on this site'
+                        : 'Needs your permission to read websites'}
+              </p>
+            </div>
+            {state.site && (
+              <Toggle
+                on={state.enabled && !state.paused}
+                label={
+                  state.enabled ? 'Disable on this site' : 'Enable on this site'
+                }
+                disabled={busy || state.paused}
+                onClick={() => void setSite()}
+              />
+            )}
+          </div>
         </section>
       )}
       <section class="card">
@@ -254,19 +270,6 @@ function Popup() {
         >
           Open review
         </button>
-        {state && (
-          <button
-            title={
-              state.paused
-                ? 'Start checking again on every enabled site'
-                : 'Stop checking on every site'
-            }
-            disabled={busy}
-            onClick={() => void setPaused()}
-          >
-            {state.paused ? 'Resume globally' : 'Pause globally'}
-          </button>
-        )}
       </footer>
     </main>
   );

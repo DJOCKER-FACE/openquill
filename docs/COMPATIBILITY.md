@@ -13,7 +13,7 @@ Fixture coverage exercises controlled versions of editor behavior. Live sites ca
 
 ## Manual checklist
 
-1. Enable OpenQuill on the site. Open a draft and type `teh`. Check the field button, underline, and review card with both mouse and keyboard.
+1. Open a draft and type `teh`. Check the field button, underline, and review card with both mouse and keyboard.
 2. Apply the correction, undo once, and confirm the site restores the original. Repeat with inline formatting and a selection that includes punctuation.
 3. Switch between two drafts. Check that suggestions stay with the focused draft and exclude subjects, recipients, signatures, quotes, mentions, and embeds.
 4. With a test endpoint, try an explicit rewrite and preview the result. Enable live checks, switch drafts or revoke permission during a request, and verify stale results cannot be applied.

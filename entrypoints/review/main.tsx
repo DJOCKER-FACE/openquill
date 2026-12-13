@@ -9,6 +9,7 @@ import {
   type PanelRequest,
   type PanelUpdate,
 } from '../../src/panel/messages';
+import { closeReviewPanel } from '../../src/panel/open';
 import { PastedReview } from './pasted-review';
 import './review.css';
 
@@ -311,4 +312,11 @@ export function ReviewPanel() {
   );
 }
 
+document.addEventListener('keydown', (event) => {
+  // Escape in the paste box must not throw away what is in it.
+  if (event.key !== 'Escape' || event.target instanceof HTMLTextAreaElement)
+    return;
+  event.preventDefault();
+  closeReviewPanel();
+});
 render(<ReviewPanel />, document.getElementById('app')!);

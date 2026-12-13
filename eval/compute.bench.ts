@@ -4,7 +4,6 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { chromium, test, type CDPSession, type Worker } from '@playwright/test';
 import { startFixture } from '../tests/e2e/support';
-import { consentToHost, useToolbar } from '../tests/e2e/toolbar';
 import { draft, keystrokes } from './typing';
 
 /**
@@ -103,17 +102,17 @@ async function session(enabled: boolean) {
     const worker =
       context.serviceWorkers()[0] ??
       (await context.waitForEvent('serviceworker'));
-    const id = new URL(worker.url()).hostname;
+    if (!enabled)
+      await worker.evaluate(() =>
+        chrome.storage.local.set({ settings: { paused: true, off: {} } }),
+      );
     const page = context.pages()[0]!;
     await page.goto(`${site.origin}/page.html`);
     const cdp = await context.browser()!.newBrowserCDPSession();
     const extensionPid = await findProcess(cdp, () => worker.evaluate(busy));
     const pagePid = await findProcess(cdp, () => page.evaluate(busy));
     if (enabled) {
-      await consentToHost(context, id, 'http://127.0.0.1/*');
-      await useToolbar(context, page, id, (toolbar) =>
-        toolbar.click('Enable on this site'),
-      );
+      await page.locator('#draft').focus();
       await page
         .locator('[data-openquill-host]')
         .waitFor({ state: 'attached' });

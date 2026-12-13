@@ -1,6 +1,7 @@
 import { defineConfig } from 'wxt';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { everySite } from './src/sites/policy';
 import { ensureModel, modelAssets } from './scripts/model';
 
 const modelRuntime = dirname(
@@ -84,7 +85,7 @@ export default defineConfig({
         suggested_key: { default: 'Alt+Shift+O' },
       },
     },
-    optional_host_permissions: ['http://*/*', 'https://*/*'],
+    host_permissions: everySite,
     content_security_policy: {
       extension_pages:
         "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'",

@@ -1,5 +1,6 @@
 import { overlapsAny, literalRanges } from './literals';
 import { styleRules } from './style-rules';
+import type { TextRange } from '../fields/adapter';
 import type { WritingStyle } from '../settings/style';
 import type { SuggestionCandidate } from '../suggestions/model';
 
@@ -66,4 +67,36 @@ export function checkStyle(
     }
   }
   return results.sort((a, b) => a.start - b.start);
+}
+
+/** Polish complete phrases inside the selection using their surrounding context. */
+export function polishSelection(
+  text: string,
+  range: TextRange,
+  style: WritingStyle,
+) {
+  const { start, end } = range;
+  const lineStart = start === 0 ? 0 : text.lastIndexOf('\n', start - 1) + 1;
+  const nextLine = text.indexOf('\n', end);
+  const lineEnd = nextLine === -1 ? text.length : nextLine;
+  const context = text.slice(lineStart, lineEnd);
+  const left = start - lineStart;
+  const right = end - lineStart;
+  const original = context.slice(left, right);
+  return checkStyle(context, style)
+    .filter(
+      (item) =>
+        item.start >= left &&
+        item.end <= right &&
+        (item.category === 'clarity' ||
+          item.category === 'delivery' ||
+          item.category === 'tone'),
+    )
+    .reduceRight(
+      (draft, item) =>
+        draft.slice(0, item.start - left) +
+        item.replacement +
+        draft.slice(item.end - left),
+      original,
+    );
 }

@@ -2,7 +2,6 @@ import type { BrowserContext, Locator, Page } from '@playwright/test';
 import type { FieldState } from '../../src/fields/adapter';
 import { getSiteWorld, tabTo, type SiteWorld } from './site-world';
 import { expect, test } from './support';
-import { consentToHost, useToolbar } from './toolbar';
 
 const fixtures = {
   webmail: ['https://mail.google.com', '/mail/u/0/'],
@@ -38,11 +37,6 @@ async function openFixture(
     await route.abort();
   });
   await page.goto(origin + pathname);
-  await consentToHost(context, id, `${origin}/*`);
-  await useToolbar(context, page, id, async (popup) => {
-    await popup.click('Enable on this site');
-    await expect(page.locator('[data-openquill-host]')).toHaveCount(1);
-  });
   await page.bringToFront();
   return { page, world: await getSiteWorld(page, id) };
 }
@@ -104,9 +98,11 @@ async function acceptAndUndo(page: Page, world: SiteWorld, editor: Locator) {
   await page.keyboard.press('Enter');
   await expect
     .poll(() =>
-      world.overlay((root) => root.querySelector('.primary')?.textContent),
+      world.overlay((root) =>
+        root.querySelector('.suggestion-change')?.getAttribute('aria-label'),
+      ),
     )
-    .toBe('Accept');
+    .toBe('Accept: the');
   await tabTo(page, world, 'Accept');
   await page.keyboard.press('Enter');
   await expect(line).toContainText('the draft.');

@@ -1,7 +1,27 @@
 import { expect, test } from './support';
-import { consentToHost, useToolbar } from './toolbar';
+import { useToolbar } from './toolbar';
 import { attachReviewView } from './review-view';
 import { getSiteWorld } from './site-world';
+
+test('opens with Ctrl+Alt+Shift+G and closes with Escape', async ({
+  extension: { context, id },
+  site,
+}) => {
+  const page = context.pages()[0]!;
+  await page.goto(site.url);
+  await page.bringToFront();
+  await page.locator('#draft').fill('I will recieve it.');
+  await page.keyboard.press('Control+Alt+Shift+KeyG');
+  const panel = await attachReviewView(context, id);
+  try {
+    await expect.poll(panel.count).toBe('1 suggestion');
+    await expect(page.locator('#draft')).toHaveValue('I will recieve it.');
+    await panel.key('Escape', 27).catch(() => {});
+    await expect.poll(() => panel.isOpen()).toBe(false);
+  } finally {
+    await panel.detach();
+  }
+});
 
 test('reviews the active draft by keyboard, moves between frames and clears on close', async ({
   extension: { context, id },
@@ -9,11 +29,6 @@ test('reviews the active draft by keyboard, moves between frames and clears on c
 }) => {
   const page = context.pages()[0]!;
   await page.goto(site.url);
-  await consentToHost(context, id, 'http://127.0.0.1/*');
-  await useToolbar(context, page, id, async (popup) => {
-    await popup.click('Enable on this site');
-    await expect.poll(popup.status).toContain('Checking as you write');
-  });
   const draft = page.locator('#draft');
   await draft.fill('I will recieve the packege tomorrow.');
   await useToolbar(context, page, id, (popup) => popup.click('Open review'));

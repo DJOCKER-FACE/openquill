@@ -1,35 +1,36 @@
 import type { BrowserContext, Page } from '@playwright/test';
 import { expect } from '@playwright/test';
 
-/** Record Chrome's permission decision. The popup still requests the actual optional grant. */
-export async function consentToHost(
+/** Do what the user can do on Chrome's own extensions page. */
+export async function manageExtension(
   context: BrowserContext,
   id: string,
-  pattern: string,
+  action: 'reload' | 'withhold-sites' | 'allow-sites',
 ) {
   const settings = await context.newPage();
   try {
     await settings.goto('chrome://extensions');
     await settings.evaluate(
-      async ({ id, pattern }) => {
-        const browserUi = chrome as typeof chrome & {
+      async ({ id, action }) => {
+        const { developerPrivate } = chrome as typeof chrome & {
           developerPrivate: {
-            addHostPermission(
-              id: string,
-              host: string,
-              callback: () => void,
-            ): void;
+            reload(id: string): Promise<void>;
+            updateProfileConfiguration(update: object): Promise<void>;
+            updateExtensionConfiguration(update: object): Promise<void>;
           };
         };
-        await new Promise<void>((resolve, reject) => {
-          browserUi.developerPrivate.addHostPermission(id, pattern, () => {
-            if (chrome.runtime.lastError)
-              reject(new Error(chrome.runtime.lastError.message));
-            else resolve();
+        if (action === 'reload') {
+          await developerPrivate.updateProfileConfiguration({
+            inDeveloperMode: true,
           });
-        });
+          await developerPrivate.reload(id);
+        } else
+          await developerPrivate.updateExtensionConfiguration({
+            extensionId: id,
+            hostAccess: action === 'allow-sites' ? 'ON_ALL_SITES' : 'ON_CLICK',
+          });
       },
-      { id, pattern },
+      { id, action },
     );
   } finally {
     await settings.close();

@@ -10,7 +10,7 @@ const url = 'https://draft.example:8080/compose?draft=1';
 const site = getSite(url)!;
 const settings = {
   paused: false,
-  sites: { 'https://draft.example/*': true as const },
+  off: {},
 };
 const sender: chrome.runtime.MessageSender = {
   id: 'extension',
@@ -41,11 +41,13 @@ describe('site policy', () => {
     expect(getSite(url)).toBeNull();
   });
 
-  it('requires both consent and a browser grant, independent of pause', () => {
+  it('checks every site the browser allows unless it was turned off', () => {
     expect(siteStatus(settings, site, false).enabled).toBe(false);
-    expect(siteStatus({ ...settings, sites: {} }, site, true).enabled).toBe(
-      false,
-    );
+    expect(siteStatus(settings, site, true).enabled).toBe(true);
+    expect(
+      siteStatus({ ...settings, off: { [site.pattern]: true } }, site, true)
+        .enabled,
+    ).toBe(false);
     expect(siteStatus({ ...settings, paused: true }, site, true)).toMatchObject(
       { enabled: true, paused: true },
     );
@@ -94,7 +96,7 @@ describe('site policy', () => {
     },
   );
 
-  it('requires independently enabled and granted sites for the child and top', () => {
+  it('requires the child and top sites to be granted and not turned off', () => {
     const origin = 'https://child.example';
     const child = {
       ...sender,
@@ -105,24 +107,24 @@ describe('site policy', () => {
     };
     const scope = getFrameScope(child, 'extension')!;
     const grants = new Set([scope.top.pattern, scope.frame.pattern]);
-    const both = {
-      paused: false,
-      sites: {
-        [scope.top.pattern]: true,
-        [scope.frame.pattern]: true,
-      } as const,
-    };
     expect(scope.top.origin).toBe(sender.origin!);
     expect(scope.frame.origin).toBe(origin);
-    expect(isFrameEnabled(scope, both, grants)).toBe(true);
-    expect(isFrameEnabled(scope, settings, grants)).toBe(false);
-    expect(isFrameEnabled(scope, both, new Set([scope.top.pattern]))).toBe(
+    expect(isFrameEnabled(scope, settings, grants)).toBe(true);
+    for (const { pattern } of [scope.top, scope.frame])
+      expect(
+        isFrameEnabled(
+          scope,
+          { ...settings, off: { [pattern]: true } },
+          grants,
+        ),
+      ).toBe(false);
+    expect(isFrameEnabled(scope, settings, new Set([scope.top.pattern]))).toBe(
       false,
     );
-    expect(isFrameEnabled(scope, both, new Set([scope.frame.pattern]))).toBe(
-      false,
-    );
-    expect(isFrameEnabled(scope, { ...both, paused: true }, grants)).toBe(
+    expect(
+      isFrameEnabled(scope, settings, new Set([scope.frame.pattern])),
+    ).toBe(false);
+    expect(isFrameEnabled(scope, { ...settings, paused: true }, grants)).toBe(
       false,
     );
     expect(

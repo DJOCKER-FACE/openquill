@@ -4,6 +4,8 @@ const paths = {
   close: 'M6 6l12 12M18 6 6 18',
   previous: 'M15 6l-6 6 6 6',
   next: 'M9 6l6 6-6 6',
+  check: 'm5 12 4 4L19 6',
+  copy: 'M8 8h12v12H8zM4 16V4h12',
   panel: 'M4 5h16v14H4zM14 5v14',
   pause: 'M9 6v12M15 6v12',
   resume: 'M8 6l10 6-10 6z',

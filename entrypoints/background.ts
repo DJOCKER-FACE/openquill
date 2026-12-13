@@ -13,6 +13,7 @@ import type { LocalPreferences } from '../src/settings/local';
 import { readSettings } from '../src/settings/storage';
 import { createSiteLifecycle } from '../src/sites/lifecycle';
 import { installProviderBroker } from '../src/providers/broker';
+import { openReviewPanel } from '../src/panel/open';
 import { installReviewPanel } from '../src/panel/background';
 
 /** The instant checks: phrase rules for the chosen style, then the word checker. */
@@ -117,6 +118,12 @@ export default defineBackground(() => {
     }
     const request = parseRequest(message);
     if (!request) return;
+    if (request.type === 'open-review') {
+      // The key press only counts as a user gesture until this listener returns.
+      const tabId = sender.tab?.id;
+      if (tabId !== undefined) void openReviewPanel({ tabId }).catch(() => {});
+      return;
+    }
     const respond = (response: Response) => sendResponse(response);
     const fromUi = sender.url === chrome.runtime.getURL('popup.html');
     if (request.type === 'ping') {

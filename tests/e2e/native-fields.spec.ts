@@ -1,8 +1,8 @@
 import type { FieldSnapshot, FieldState } from '../../src/fields/adapter';
 import { startMockProvider } from './mock-provider';
+import { manageExtension } from './toolbar';
 import { getSiteWorld } from './site-world';
 import { expect, test } from './support';
-import { consentToHost, useToolbar } from './toolbar';
 
 test('reads focused native snapshots, suspends IME and checks a fixture candidate', async ({
   extension,
@@ -11,11 +11,6 @@ test('reads focused native snapshots, suspends IME and checks a fixture candidat
   const { context, id } = extension;
   const page = await context.newPage();
   await page.goto(site.url);
-  await consentToHost(context, id, 'http://127.0.0.1/*');
-  await useToolbar(context, page, id, async (popup) => {
-    await popup.click('Enable on this site');
-    await expect(page.locator('[data-openquill-host]')).toHaveCount(1);
-  });
   await page.bringToFront();
   const world = await getSiteWorld(page, id);
   const read = () =>
@@ -159,11 +154,7 @@ test('reads focused native snapshots, suspends IME and checks a fixture candidat
       await mock.close();
     }
 
-    const [worker] = context.serviceWorkers();
-    if (!worker) throw new Error('OpenQuill worker is unavailable.');
-    await worker.evaluate(() =>
-      chrome.permissions.remove({ origins: ['http://127.0.0.1/*'] }),
-    );
+    await manageExtension(context, id, 'withhold-sites');
     await expect.poll(read).toEqual({ kind: 'inactive' });
   } finally {
     await world.close();

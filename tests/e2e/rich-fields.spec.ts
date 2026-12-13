@@ -1,17 +1,11 @@
 import { presentReview } from './native-review';
 import { getSiteWorld, tabTo } from './site-world';
 import { expect, test } from './support';
-import { consentToHost, useToolbar } from './toolbar';
 
 test.beforeEach(async ({ extension, site }) => {
-  const { context, id } = extension;
+  const { context } = extension;
   const page = context.pages()[0]!;
   await page.goto(site.url);
-  await consentToHost(context, id, 'http://127.0.0.1/*');
-  await useToolbar(context, page, id, async (popup) => {
-    await popup.click('Enable on this site');
-    await expect(page.locator('[data-openquill-host]')).toHaveCount(1);
-  });
   await page.bringToFront();
 });
 
@@ -152,9 +146,13 @@ for (const width of [650, 730]) {
       await page.mouse.click(first.left + first.width / 2, first.bottom - 2);
       await expect
         .poll(() =>
-          world.overlay((root) => root.querySelector('.primary')?.textContent),
+          world.overlay((root) =>
+            root
+              .querySelector('.suggestion-change')
+              ?.getAttribute('aria-label'),
+          ),
         )
-        .toBe('Copy');
+        .toMatch(/^Copy: /u);
       expect(
         (await world.overlay(
           (root) => root.querySelector('.card')?.getBoundingClientRect().top,
@@ -167,7 +165,7 @@ for (const width of [650, 730]) {
       const action = (await world.overlay(
         (root) =>
           root
-            .querySelector('.primary')
+            .querySelector('.suggestion-change')
             ?.getBoundingClientRect()
             .toJSON() as DOMRect,
       ))!;

@@ -1,28 +1,12 @@
-import type { BrowserContext, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { presentReview } from './native-review';
 import { getSiteWorld, tabTo, type SiteWorld } from './site-world';
 import { expect, test } from './support';
-import { consentToHost, useToolbar } from './toolbar';
+import { useToolbar } from './toolbar';
 
 const overlay = '[data-openquill-host]';
-const topPattern = 'http://127.0.0.1/*';
-const otherPattern = 'http://localhost/*';
 const statusRequest =
   "chrome.runtime.sendMessage({ version: 1, type: 'frame-status', payload: null })";
-
-async function enable(
-  context: BrowserContext,
-  page: Page,
-  id: string,
-  pattern: string,
-) {
-  await consentToHost(context, id, pattern);
-  await useToolbar(context, page, id, async (popup) => {
-    await popup.click('Enable on this site');
-    await expect.poll(popup.status).toContain('Checking as you write');
-  });
-  await page.bringToFront();
-}
 
 function dialog(world: SiteWorld) {
   return world.overlay(
@@ -50,8 +34,8 @@ test('moves review between the top document and a same-origin editor, then drops
 }) => {
   const page = context.pages()[0]!;
   await page.goto(site.url);
-  await enable(context, page, id, topPattern);
   const same = page.frame({ name: 'same-origin' })!;
+  await same.locator('textarea').focus();
   await expect(same.locator(overlay)).toHaveCount(1);
   const main = await getSiteWorld(page, id);
   const embedded = await getSiteWorld(page, id, same);
@@ -82,6 +66,10 @@ test('moves review between the top document and a same-origin editor, then drops
       .locator('iframe[name="same-origin"]')
       .evaluate((node) => node.replaceWith(node.cloneNode()));
     await expect.poll(() => same.isDetached()).toBe(true);
+    await page
+      .frameLocator('iframe[name="same-origin"]')
+      .locator('textarea')
+      .focus();
     await expect(
       page.frameLocator('iframe[name="same-origin"]').locator(overlay),
     ).toHaveCount(1);
@@ -107,7 +95,6 @@ test('checks inherited blank and srcdoc frames and rejects opaque sandboxed docu
 }) => {
   const page = context.pages()[0]!;
   await page.goto(site.url);
-  await enable(context, page, id, topPattern);
   await page.evaluate(() => {
     const blank = document.createElement('iframe');
     blank.name = 'blank-editor';
@@ -129,6 +116,7 @@ test('checks inherited blank and srcdoc frames and rejects opaque sandboxed docu
     ['srcdoc-editor', 'teh srcdoc'],
   ] as const) {
     const frame = page.frame({ name })!;
+    await frame.locator('textarea').focus();
     await expect(frame.locator(overlay)).toHaveCount(1);
     const world = await getSiteWorld(page, id, frame);
     try {
@@ -149,27 +137,34 @@ test('checks inherited blank and srcdoc frames and rejects opaque sandboxed docu
   await expect(opaque.locator(overlay)).toHaveCount(0);
 });
 
-test('needs a separate child grant and closes the child when the top policy is disabled', async ({
+test('closes a cross-origin child when either site is turned off', async ({
   extension: { context, id },
   site,
 }) => {
   const page = context.pages()[0]!;
   await page.goto(site.url);
-  await enable(context, page, id, topPattern);
   const cross = page.frameLocator('#cross-origin');
   await expect(cross.getByRole('textbox', { name: 'Frame draft' })).toHaveValue(
     'Frame draft',
   );
-  await expect(cross.locator(overlay)).toHaveCount(0);
-  await consentToHost(context, id, otherPattern);
-  await page.reload();
-  await expect(cross.locator('textarea')).toBeVisible();
-  await expect(cross.locator(overlay)).toHaveCount(0);
   const other = await context.newPage();
   await other.goto(`${site.otherOrigin}/frame.html`);
-  await enable(context, other, id, otherPattern);
+  await other.locator('textarea').focus();
+  await expect(other.locator(overlay)).toHaveCount(1);
+  await useToolbar(context, other, id, (popup) =>
+    popup.click('Disable on this site'),
+  );
+  await expect(other.locator(overlay)).toHaveCount(0);
   await page.bringToFront();
-  await page.reload();
+  await cross.locator('textarea').focus();
+  await page.waitForTimeout(500);
+  await expect(cross.locator(overlay)).toHaveCount(0);
+  await useToolbar(context, other, id, (popup) =>
+    popup.click('Enable on this site'),
+  );
+  await expect(other.locator(overlay)).toHaveCount(1);
+  await page.bringToFront();
+  await cross.locator('textarea').focus();
   await expect(cross.locator(overlay)).toHaveCount(1);
   const child = await getSiteWorld(
     page,
@@ -211,7 +206,6 @@ test('edits fields inside nested open roots and follows focus and shadow scrolli
 }) => {
   const page = context.pages()[0]!;
   await page.goto(site.url);
-  await enable(context, page, id, topPattern);
   const world = await getSiteWorld(page, id);
   try {
     const native = page.getByRole('textbox', { name: 'Nested shadow draft' });

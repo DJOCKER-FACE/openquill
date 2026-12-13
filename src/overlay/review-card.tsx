@@ -3,15 +3,29 @@ import type { SuggestionCandidate } from '../suggestions/model';
 import { Icon } from '../ui/icons';
 
 /** Words around an edit, so adding a comma or removing a word makes sense on its own. */
-function Change({ suggestion }: { suggestion: SuggestionCandidate }) {
+function Change({
+  suggestion,
+  action,
+  activate,
+}: {
+  suggestion: SuggestionCandidate;
+  action: 'Accept' | 'Copy';
+  activate: () => void;
+}) {
   const { original, replacement, leftContext, rightContext } = suggestion;
   const swap = original.trim() && replacement.trim();
   const before = swap ? '' : (leftContext.match(/\S*\s*$/u)?.[0] ?? '');
   const after = swap ? '' : (rightContext.match(/^\s*\S*/u)?.[0] ?? '');
   return (
-    <p
-      class="diff"
-      aria-label={`Replace ${original || 'nothing'} with ${replacement || 'nothing'}`}
+    <button
+      class="diff suggestion-change"
+      type="button"
+      aria-label={`${action}: ${replacement.trim() || `Remove “${original.trim()}”`}`}
+      title={action === 'Copy' ? 'Copy suggestion' : 'Apply suggestion'}
+      onPointerDown={(event) => {
+        if (event.button === 0) event.preventDefault();
+      }}
+      onClick={activate}
     >
       {before && <span class="context">{before}</span>}
       {original && <del dir="auto">{original}</del>}
@@ -22,7 +36,10 @@ function Change({ suggestion }: { suggestion: SuggestionCandidate }) {
       )}
       {replacement && <ins dir="auto">{replacement}</ins>}
       {after && <span class="context">{after}</span>}
-    </p>
+      <span class="change-icon">
+        <Icon name={action === 'Copy' ? 'copy' : 'check'} size={16} />
+      </span>
+    </button>
   );
 }
 
@@ -60,6 +77,22 @@ export function ReviewCard({
       aria-labelledby="oq-category"
       aria-describedby="oq-reason"
       tabIndex={-1}
+      onKeyDown={(event) => {
+        if (
+          event.target === event.currentTarget &&
+          !event.isComposing &&
+          !event.repeat &&
+          !event.altKey &&
+          !event.ctrlKey &&
+          !event.metaKey &&
+          !event.shiftKey &&
+          event.key === 'Enter'
+        ) {
+          event.preventDefault();
+          event.stopPropagation();
+          activate();
+        }
+      }}
     >
       <header>
         <h2 id="oq-category" class="category">
@@ -98,14 +131,11 @@ export function ReviewCard({
           <Icon name="close" size={16} />
         </button>
       </header>
-      <Change suggestion={suggestion} />
+      <Change suggestion={suggestion} action={action} activate={activate} />
       <p id="oq-reason" class="reason">
         {reason}
       </p>
       <div class="actions">
-        <button class="action primary" type="button" onClick={activate}>
-          {action}
-        </button>
         <button class="action" type="button" onClick={dismiss}>
           Dismiss
         </button>
@@ -117,13 +147,12 @@ export function ReviewCard({
       </div>
       {alternatives?.map((alternative) => (
         <div key={alternative.replacement} class="alternative">
-          <p class="diff">
-            <ins dir="auto">{alternative.replacement || 'Remove'}</ins>
-          </p>
+          <Change
+            suggestion={alternative}
+            action={alternative.action}
+            activate={alternative.activate}
+          />
           <p class="reason">{alternative.reason}</p>
-          <button class="action" type="button" onClick={alternative.activate}>
-            {alternative.action} alternative
-          </button>
         </div>
       ))}
     </section>

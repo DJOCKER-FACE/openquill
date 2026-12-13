@@ -7,7 +7,6 @@ import {
 } from './contract-provider';
 import type { ProviderSettings } from '../../src/settings/providers';
 import { expect, test } from './support';
-import { consentToHost } from './toolbar';
 
 const key = 'mock-credential';
 
@@ -41,7 +40,6 @@ for (const scenario of [
       const options = context.pages()[0]!;
       await options.emulateMedia({ colorScheme: 'dark' });
       await options.goto(`chrome-extension://${id}/options.html`);
-      await consentToHost(context, id, 'http://127.0.0.1/*');
       await expect(options.locator('.options')).toHaveCSS(
         'color',
         'rgb(238, 240, 245)',
@@ -115,7 +113,6 @@ test('migrates retired profiles without losing the active model, key or consent'
   try {
     const options = context.pages()[0]!;
     await options.goto(`chrome-extension://${id}/options.html`);
-    await consentToHost(context, id, 'http://127.0.0.1/*');
     await options.evaluate(
       async ({ baseUrl, key }) => {
         const profileId = crypto.randomUUID();

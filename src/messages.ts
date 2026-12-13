@@ -14,7 +14,11 @@ export type UiRequest =
   | Envelope<'site-status', { tabId: number }>
   | Envelope<'set-site', { tabId: number; pattern: string; enabled: boolean }>
   | Envelope<'set-paused', { tabId: number; paused: boolean }>;
-export type Request = Ping | UiRequest | Envelope<'frame-status', null>;
+export type Request =
+  | Ping
+  | UiRequest
+  | Envelope<'frame-status', null>
+  | Envelope<'open-review', null>;
 export type Response =
   | Envelope<'pong', Ping['payload']>
   | Envelope<'site-state', SiteStatus>
@@ -28,7 +32,7 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
 export function parseRequest(value: unknown): Request | undefined {
   if (!isRecord(value) || value.version !== 1) return;
   const { type, payload } = value;
-  if (type === 'frame-status' && payload === null) {
+  if ((type === 'frame-status' || type === 'open-review') && payload === null) {
     return { version: 1, type, payload };
   }
   if (!isRecord(payload)) return;

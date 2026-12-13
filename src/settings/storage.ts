@@ -1,6 +1,7 @@
 export type Settings = {
   paused: boolean;
-  sites: Record<string, true>;
+  /** Match patterns of the sites the user turned off. Every other site is checked. */
+  off: Record<string, true>;
 };
 
 const settingsKey = 'settings';
@@ -16,12 +17,8 @@ export async function initializeSettingsStorage(): Promise<void> {
 
 export async function readSettings(): Promise<Settings> {
   const result = await chrome.storage.local.get(settingsKey);
-  return (
-    (result[settingsKey] as Settings | undefined) ?? {
-      paused: false,
-      sites: {},
-    }
-  );
+  const stored = result[settingsKey] as Partial<Settings> | undefined;
+  return { paused: stored?.paused ?? false, off: { ...stored?.off } };
 }
 
 export async function writeSettings(settings: Settings): Promise<void> {

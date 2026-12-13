@@ -26,6 +26,8 @@ import {
 } from './policy';
 import { attachOpenTabs, reconcileRegistration } from './registrations';
 
+const attachedKey = 'attachedOpenTabs';
+
 function hasGrant(pattern: string): Promise<boolean> {
   return chrome.permissions.contains({ origins: [pattern] });
 }
@@ -160,31 +162,12 @@ export function createSiteLifecycle() {
   }
 
   async function reconcile(settings: Settings, refresh: boolean) {
-    const policies = Object.keys(settings.sites);
-    const granted = (
-      await Promise.all(
-        policies.map(async (pattern) => ({
-          pattern,
-          granted: await hasGrant(pattern),
-        })),
-      )
-    )
-      .filter((site) => site.granted)
-      .map((site) => site.pattern)
-      .sort();
-    if (granted.length !== policies.length) {
-      settings = {
-        ...settings,
-        sites: Object.fromEntries(granted.map((pattern) => [pattern, true])),
-      };
-      await writeSettings(settings);
-    }
     await Promise.all(
       [...documents.keys()].map((port) => notify(port, settings)),
     );
-    const matches = settings.paused ? [] : granted;
-    await reconcileRegistration(matches);
-    if (refresh) await attachOpenTabs(matches);
+    await reconcileRegistration(!settings.paused, Object.keys(settings.off));
+    // A tab that never finishes loading must not hold up the queue.
+    if (refresh && !settings.paused) void attachOpenTabs(settings);
   }
 
   async function handleUi(request: UiRequest): Promise<SiteStatus> {
@@ -200,8 +183,8 @@ export function createSiteLifecycle() {
           throw new Error('The selected tab changed.');
         if (request.payload.enabled && !granted)
           throw new Error('The browser has not granted access to this site.');
-        if (request.payload.enabled) settings.sites[site.pattern] = true;
-        else delete settings.sites[site.pattern];
+        if (request.payload.enabled) delete settings.off[site.pattern];
+        else settings.off[site.pattern] = true;
         await writeSettings(settings);
         await reconcile(settings, request.payload.enabled);
       } else if (request.type === 'set-paused') {
@@ -213,17 +196,14 @@ export function createSiteLifecycle() {
     });
   }
 
-  function refresh(revoked: string[] = []) {
+  function refresh() {
     void enqueue(async () => {
-      const settings = await readSettings();
-      const removed = revoked.filter(
-        (pattern) => settings.sites[pattern] === true,
-      );
-      if (removed.length) {
-        for (const pattern of removed) delete settings.sites[pattern];
-        await writeSettings(settings);
-      }
-      await reconcile(settings, false);
+      // Session storage empties when the extension is installed, updated, reloaded or
+      // re-enabled. Tabs already open then have no working script, so give them one.
+      const { [attachedKey]: attached } =
+        await chrome.storage.session.get(attachedKey);
+      await reconcile(await readSettings(), !attached);
+      if (!attached) await chrome.storage.session.set({ [attachedKey]: true });
     }).catch((error: unknown) => {
       console.warn('OpenQuill could not reconcile site access.', error);
     });
@@ -231,10 +211,14 @@ export function createSiteLifecycle() {
 
   chrome.runtime.onStartup.addListener(() => refresh());
   chrome.runtime.onInstalled.addListener(() => refresh());
-  chrome.permissions.onAdded.addListener(() => refresh());
-  chrome.permissions.onRemoved.addListener(({ origins }) => {
+  chrome.permissions.onAdded.addListener(() => {
+    void enqueue(async () => reconcile(await readSettings(), true)).catch(
+      () => {},
+    );
+  });
+  chrome.permissions.onRemoved.addListener(() => {
     providerToken = crypto.randomUUID();
-    refresh(origins);
+    refresh();
   });
   function notifyDocuments() {
     void enqueue(async () => {

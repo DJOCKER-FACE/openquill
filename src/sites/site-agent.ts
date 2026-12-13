@@ -9,10 +9,13 @@ import type { FrameProviderState } from '../providers/messages';
 import { createContextCache } from '../contextual/cache';
 import { parsePanelRequest, type PanelField } from '../panel/messages';
 import { parseLocalPreferences } from '../settings/local';
+import { deepActiveElement } from '../fields/dom-focus';
 import { bindFrameMessaging } from './frame-messages';
 
 type SiteAgentScope = typeof globalThis & {
   openQuillSiteAgent?: {
+    /** Connect if someone is writing here. False once the extension was replaced. */
+    wake(): boolean;
     readField(): FieldState;
     presentSuggestions(
       target: ReviewTarget,
@@ -21,10 +24,23 @@ type SiteAgentScope = typeof globalThis & {
   };
 };
 
+/** True when the focus is somewhere people write, or in a frame that may hold it. */
+function canWriteHere() {
+  const focused = deepActiveElement(document);
+  return (
+    focused instanceof HTMLIFrameElement ||
+    focused instanceof HTMLInputElement ||
+    focused instanceof HTMLTextAreaElement ||
+    (focused instanceof HTMLElement && focused.isContentEditable)
+  );
+}
+
 /** One isolated-world owner per document, also when Chrome injects the file twice. */
 export function startSiteAgent() {
   const scope = globalThis as SiteAgentScope;
-  if (scope.openQuillSiteAgent) return;
+  if (scope.openQuillSiteAgent?.wake()) return;
+  const { runtime } = chrome;
+  const lifetime = new AbortController();
 
   let attached: HTMLElement | undefined;
   let fields: ReturnType<typeof startFieldController> | undefined;
@@ -33,6 +49,11 @@ export function startSiteAgent() {
   let published: string | undefined;
   const cache = createContextCache();
   scope.openQuillSiteAgent = {
+    wake() {
+      if (runtime.id) wake();
+      else retire();
+      return Boolean(runtime.id);
+    },
     readField: () => fields?.read() ?? inactiveField,
     presentSuggestions: (target, candidates) =>
       fields?.present(target, candidates) ?? false,
@@ -62,11 +83,28 @@ export function startSiteAgent() {
     }
   }
 
+  /** The extension was reloaded or removed: leave the page to its replacement. */
+  function retire() {
+    window.clearTimeout(reconnect);
+    lifetime.abort();
+    port = undefined;
+    setEnabled(false);
+  }
+
+  /** Pages without a focused text field stay disconnected, so the extension can sleep. */
+  function wake() {
+    if (!port && canWriteHere()) connect();
+  }
+
   function connect() {
-    reconnect = undefined;
+    window.clearTimeout(reconnect);
     if (port) return;
+    if (!runtime.id) {
+      retire();
+      return;
+    }
     try {
-      const connection = chrome.runtime.connect({ name: sitePort });
+      const connection = runtime.connect({ name: sitePort });
       port = connection;
       bindFrameMessaging(connection);
       connection.onMessage.addListener((message: unknown) => {
@@ -118,23 +156,60 @@ export function startSiteAgent() {
           fields?.setProvider(message.payload as FrameProviderState);
       });
       connection.onDisconnect.addListener(() => {
-        void chrome.runtime.lastError;
+        void runtime.lastError;
+        if (port !== connection) return;
+        const wasEnabled = Boolean(attached);
         port = undefined;
         setEnabled(false);
         // A sleeping or replaced worker can drop the port. Reauthorize before reattaching.
-        if (chrome.runtime.id) reconnect = window.setTimeout(connect, 500);
+        if (!runtime.id) retire();
+        else if (wasEnabled && document.visibilityState === 'visible')
+          reconnect = window.setTimeout(wake, 500);
       });
     } catch {
       setEnabled(false);
     }
   }
 
-  window.addEventListener('pagehide', () => {
-    window.clearTimeout(reconnect);
-    port?.disconnect();
-    port = undefined;
-    setEnabled(false);
-  });
-  window.addEventListener('pageshow', connect);
-  connect();
+  const options = { capture: true, signal: lifetime.signal };
+  window.addEventListener(
+    'pagehide',
+    () => {
+      window.clearTimeout(reconnect);
+      port?.disconnect();
+      port = undefined;
+      setEnabled(false);
+    },
+    options,
+  );
+  // Focus that moves inside a shadow root stays there, but typing reaches the window.
+  // A frame taking focus only shows up here as blur.
+  for (const event of ['pageshow', 'focusin', 'focus', 'blur', 'input'])
+    window.addEventListener(event, wake, options);
+  document.addEventListener('visibilitychange', wake, options);
+  // Browsers do not let an extension command use this combination. Firefox only
+  // opens its sidebar from a command, so it keeps Alt+Shift+O.
+  if (!import.meta.env.FIREFOX)
+    window.addEventListener(
+      'keydown',
+      (event) => {
+        if (
+          event.code !== 'KeyG' ||
+          !event.isTrusted ||
+          !event.ctrlKey ||
+          !event.shiftKey ||
+          event.altKey === event.metaKey ||
+          !runtime.id
+        )
+          return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if (!event.repeat)
+          void runtime
+            .sendMessage({ version: 1, type: 'open-review', payload: null })
+            .catch(() => {});
+      },
+      options,
+    );
+  wake();
 }

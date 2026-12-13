@@ -229,17 +229,22 @@ try {
     pattern,
   );
   const status = await asyncScript<{ payload: { enabled: boolean } }>(
-    'return browser.runtime.sendMessage({version:1,type:"set-site",payload:{tabId:arguments[0],pattern:arguments[1],enabled:true}});',
+    'return browser.runtime.sendMessage({version:1,type:"site-status",payload:{tabId:arguments[0]}});',
     tabId,
-    pattern,
   );
   assert.equal(status.payload.enabled, true);
   await command('/window', { handle: fixtureTab });
+  await script("document.querySelector('#draft').focus();");
   await until('one top-level overlay', async () => (await overlay()) === 1);
   await command('/frame', { id: await element('iframe[name="cross-origin"]') });
-  assert.equal(await overlay(), 0);
+  await script("document.querySelector('textarea').focus();");
+  await until(
+    'cross-origin frame overlay',
+    async () => (await overlay()) === 1,
+  );
   await command('/frame', { id: null });
   await command('/frame', { id: await element('iframe[name="same-origin"]') });
+  await script("document.querySelector('textarea').focus();");
   await until('same-origin frame overlay', async () => (await overlay()) === 1);
   await command('/frame', { id: null });
   const topText = 'She go to the shop and I will recieve the package.';
@@ -282,7 +287,7 @@ try {
   });
   assert.equal(mock.requests.length, 1);
   console.log(
-    'PASS Firefox site enable, Harper spelling, on-device grammar, same-origin content, cross-origin denial and live opt-in default',
+    'PASS Firefox all-site default, Harper spelling, on-device grammar, same-origin and cross-origin frames and live opt-in default',
   );
 
   await command('/window', { handle: optionsTab });
@@ -339,8 +344,7 @@ try {
   await go(`${extension}/options.html`);
   assert.equal(
     await asyncScript(
-      'return browser.permissions.remove({origins:[arguments[0]]});',
-      pattern,
+      'const { origins } = await browser.permissions.getAll(); return browser.permissions.remove({ origins });',
     ),
     true,
   );

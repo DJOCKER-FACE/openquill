@@ -17,6 +17,27 @@ const finding: HarperFinding = {
 };
 
 describe('offline suggestion mapping', () => {
+  it('undoes doubled, swapped and missing letters the dictionary lookup misses', async () => {
+    const { slimBinaryInlined } = await import('harper.js/slimBinaryInlined');
+    const check = createHarperChecker(() => slimBinaryInlined);
+    for (const [typed, expected] of [
+      ['buyy', 'buy'],
+      ['carr', 'car'],
+      ['tiem', 'time'],
+      ['waht', 'what'],
+      ['adress', 'address'],
+      ['thats', "that's"],
+      ['arent', "aren't"],
+      ['im', "I'm"],
+    ] as const) {
+      const found = await check(`We saw ${typed} again there.`, {
+        dialect: 'en-US',
+        dictionary: [],
+      });
+      expect(found.map(({ replacement }) => replacement)).toEqual([expected]);
+    }
+  });
+
   it('preserves conventional compound variants, verb usage and serial comma choices', async () => {
     const { slimBinaryInlined } = await import('harper.js/slimBinaryInlined');
     const check = createHarperChecker(() => slimBinaryInlined);

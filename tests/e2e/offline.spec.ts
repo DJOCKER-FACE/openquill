@@ -1,6 +1,5 @@
 import { getSiteWorld } from './site-world';
 import { expect, test } from './support';
-import { consentToHost, useToolbar } from './toolbar';
 
 test('checks a cold worker offline, honors dialect and persists dictionary changes', async ({
   extension,
@@ -9,11 +8,6 @@ test('checks a cold worker offline, honors dialect and persists dictionary chang
   const { context, id } = extension;
   const page = context.pages()[0]!;
   await page.goto(site.url);
-  await consentToHost(context, id, 'http://127.0.0.1/*');
-  await useToolbar(context, page, id, async (popup) => {
-    await popup.click('Enable on this site');
-    await expect(page.locator('[data-openquill-host]')).toHaveCount(1);
-  });
   const world = await getSiteWorld(page, id);
   const outgoing: string[] = [];
   context.on('request', (request) => {
@@ -85,6 +79,24 @@ test('checks a cold worker offline, honors dialect and persists dictionary chang
         world.overlay((root) => root.querySelector('del')?.textContent),
       )
       .toBe('reviewr');
+
+    await draft.fill('We can meet in the near future.');
+    await expect
+      .poll(() =>
+        world.overlay((root) => root.querySelector('.mark.clarity') !== null),
+      )
+      .toBe(true);
+    await page.keyboard.press('Alt+ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect
+      .poll(() =>
+        world.overlay(
+          (root) => root.querySelector('.suggestion-change ins')?.textContent,
+        ),
+      )
+      .toBe('soon');
+    await page.keyboard.press('Enter');
+    await expect(draft).toHaveValue('We can meet soon.');
     expect(outgoing).toEqual([]);
   } finally {
     await context.setOffline(false);
@@ -98,11 +110,6 @@ test('discards delayed offline findings after a revision change and frame handof
 }) => {
   const page = context.pages()[0]!;
   await page.goto(site.url);
-  await consentToHost(context, id, 'http://127.0.0.1/*');
-  await useToolbar(context, page, id, async (popup) => {
-    await popup.click('Enable on this site');
-    await expect.poll(popup.status).toContain('Checking as you write');
-  });
   const frame = page.frame({ name: 'same-origin' })!;
   const main = await getSiteWorld(page, id);
   const child = await getSiteWorld(page, id, frame);

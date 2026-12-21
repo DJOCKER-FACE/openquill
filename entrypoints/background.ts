@@ -2,6 +2,12 @@ import { parseRequest, type Response } from '../src/messages';
 import { checkGrammar } from '../src/grammar/client';
 import { combineSuggestions } from '../src/local/combine';
 import { checkLocally } from '../src/local/harper';
+import { checkFrench } from '../src/local/french';
+import {
+  languageSentences,
+  type LanguageRange,
+  type LocalLanguage,
+} from '../src/local/language';
 import { parseLocalRequest, type LocalResponse } from '../src/local/messages';
 import {
   localPreferencesKey,
@@ -17,11 +23,51 @@ import { openReviewPanel } from '../src/panel/open';
 import { installReviewPanel } from '../src/panel/background';
 
 /** The instant checks: phrase rules for the chosen style, then the word checker. */
-async function checkQuickly(text: string, preferences: LocalPreferences) {
+async function checkQuickly(
+  text: string,
+  preferences: LocalPreferences,
+  language: LocalLanguage,
+) {
+  if (language === 'fr') return checkFrench(text, preferences.dictionary);
+  if (language === 'other') return [];
   return combineSuggestions(
     checkStyle(text, preferences.style),
     await checkLocally(text, preferences),
   );
+}
+
+async function checkDraft(
+  text: string,
+  preferences: LocalPreferences,
+  full: boolean,
+) {
+  const runs: LanguageRange[] = [];
+  for (const sentence of languageSentences(text)) {
+    const previous = runs.at(-1);
+    if (previous?.language === sentence.language) previous.end = sentence.end;
+    else runs.push(sentence);
+  }
+  const results = await Promise.all(
+    runs.map(async ({ start, end, language }) => {
+      const chunk = text.slice(start, end);
+      const [quick, grammar] = await Promise.all([
+        checkQuickly(chunk, preferences, language),
+        full && language === 'en'
+          ? checkGrammar({ text: chunk, style: preferences.style }).catch(
+              () => undefined,
+            )
+          : undefined,
+      ]);
+      return combineSuggestions(grammar?.suggestions ?? [], quick).map(
+        (item) => ({
+          ...item,
+          start: start + item.start,
+          end: start + item.end,
+        }),
+      );
+    }),
+  );
+  return results.flat();
 }
 
 export default defineBackground(() => {
@@ -39,10 +85,10 @@ export default defineBackground(() => {
         if (local.type === 'local-check') {
           if (!(await lifecycle.isAuthorized(sender))) return;
           const preferences = await readLocalPreferences();
-          const suggestions = await checkQuickly(
-            local.payload.text,
-            preferences,
-          );
+          const { text, language } = local.payload;
+          const suggestions = language
+            ? await checkQuickly(text, preferences, language)
+            : await checkDraft(text, preferences, false);
           if (await lifecycle.isAuthorized(sender))
             return { version: 1, type: 'local-result', payload: suggestions };
           return;
@@ -50,10 +96,13 @@ export default defineBackground(() => {
         if (local.type === 'grammar-check') {
           if (!(await lifecycle.isAuthorized(sender))) return;
           const { style } = await readLocalPreferences();
-          const result = await checkGrammar({
-            text: local.payload.text,
-            style,
-          });
+          const result =
+            local.payload.language && local.payload.language !== 'en'
+              ? { suggestions: [], uncertain: [] }
+              : await checkGrammar({
+                  text: local.payload.text,
+                  style,
+                });
           if (result && (await lifecycle.isAuthorized(sender)))
             return { version: 1, type: 'grammar-result', payload: result };
           return;
@@ -67,17 +116,12 @@ export default defineBackground(() => {
           if (!(await enabled())) return;
           const preferences = await readLocalPreferences();
           const { text } = local.payload;
-          const [quick, grammar] = await Promise.all([
-            checkQuickly(text, preferences),
-            checkGrammar({ text, style: preferences.style }).catch(
-              () => undefined,
-            ),
-          ]);
+          const suggestions = await checkDraft(text, preferences, true);
           if (await enabled())
             return {
               version: 1,
               type: 'local-result',
-              payload: combineSuggestions(grammar?.suggestions ?? [], quick),
+              payload: suggestions,
             };
           return;
         }

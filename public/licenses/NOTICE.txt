@@ -22,3 +22,18 @@ Source: https://github.com/facebookresearch/fairseq
 OpenQuill bundles ONNX Runtime Web 1.23.2, distributed under the MIT license.
 See onnxruntime.txt.
 Source: https://github.com/microsoft/onnxruntime
+
+French spelling uses the French dictionaries by Olivier R. and contributors,
+distributed as dictionary-fr 3.0.0 under MPL 2.0. See dictionary-fr.txt.
+Source: https://www.npmjs.com/package/dictionary-fr/v/3.0.0
+The Hunspell-compatible engine is nspell 2.1.5, MIT. See nspell.txt.
+Source: https://github.com/wooorm/nspell
+
+French grammar uses a compact derivative of Lexique 3.83, by Boris New,
+Christophe Pallier, and contributors, under CC BY-SA 4.0. See Lexique.txt.
+Only spellings, lemmas, grammatical features and word frequencies are retained.
+Source: https://www.lexique.org/databases/Lexique383/Lexique383.zip
+Generator: scripts/french-lexicon.ts
+
+Language detection uses franc-min 6.2.0, by Titus Wormer, MIT. See franc-min.txt.
+Source: https://github.com/wooorm/franc

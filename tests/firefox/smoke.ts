@@ -326,6 +326,35 @@ try {
     'PASS authorized Firefox contextual requests from top-level and same-origin drafts',
   );
 
+  const frenchText = 'Les enfant joue dans le jardin.';
+  await command(`/element/${draft[elementKey]}/clear`, {});
+  await command(`/element/${draft[elementKey]}/value`, { text: frenchText });
+  await command('/window', { handle: optionsTab });
+  await until(
+    'French agreement marks in Firefox',
+    async () =>
+      (await asyncScript<number>(
+        `await browser.tabs.update(arguments[0], { active: true });
+       const [observation] = await browser.scripting.executeScript({
+         target: { tabId: arguments[0] },
+         func: () => {
+           const host = document.querySelector('[data-openquill-host]');
+           const root = host && (host.openOrClosedShadowRoot ?? browser.dom?.openOrClosedShadowRoot(host));
+           return root?.querySelectorAll('.mark.grammar').length;
+         },
+       });
+       return observation.result;`,
+        tabId,
+      )) === 2,
+  );
+  assert.equal(
+    mock.requests
+      .slice(1)
+      .some((call) => providerText(call)?.includes(frenchText)),
+    false,
+  );
+  console.log('PASS Firefox automatically checks French agreement on-device');
+
   await command('/window', { handle: optionsTab });
   await click('Open review');
   await command('/moz/context', { context: 'chrome' });

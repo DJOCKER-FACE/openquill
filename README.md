@@ -5,6 +5,7 @@ An open-source writing assistant for your browser. It checks your writing on you
 ![An OpenQuill suggestion card correcting a sentence in a text editor](docs/images/review.png)
 
 - ✍️ Catches spelling, grammar, punctuation, and wordy phrases as you type. No account, no tokens.
+- Switches between English and French automatically, including within the same draft.
 - Matches your writing style: Natural, Professional, Friendly, Concise, or Academic.
 - Shows suggestions inline or in the browser's review panel.
 - Polishes several wordy phrases in a selection using on-device rules.
@@ -13,11 +14,11 @@ An open-source writing assistant for your browser. It checks your writing on you
 
 ## How checking works
 
-1. **When you pause for a moment** — phrase rules for your writing style and the [Harper](https://github.com/Automattic/harper) checker read the sentences you changed.
-2. **Right after that** — a grammar model bundled with the extension reads each finished sentence. The one you are still writing waits for a longer pause. It uses no network and no tokens. It is loaded when you start writing and unloaded after five quiet minutes.
-3. **Only if you connect a model** — sentences the bundled model is unsure about go to your model, one at a time. You can switch this to every paragraph in the options.
+1. **When you pause for a moment** — OpenQuill detects the language of each sentence. English goes through the [Harper](https://github.com/Automattic/harper) checker and writing-style rules. French uses a bundled dictionary and rules for spelling, accents, conjugation, agreement, and punctuation. Short fragments can borrow the language of nearby sentences.
+2. **Right after that** — the bundled English grammar model checks each finished English sentence. The one you are still writing waits for a longer pause. The model runs on your device and unloads after five quiet minutes.
+3. **If you enable live checks with your own model** — it can review English text the bundled model is unsure about. You can expand this to English paragraphs in the options. The automatic check skips detected French text.
 
-The bundled model makes the download about 100 MB.
+The bundled model makes the download about 100 MB. English dialect and writing-style settings apply to the English checker. **Add to dictionary** works in both languages and saves the word on your device.
 
 ## Install (no store)
 

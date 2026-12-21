@@ -1,6 +1,6 @@
 {
   "name": "openquill",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -24,7 +24,10 @@
     "typecheck": "wxt prepare && tsc --noEmit"
   },
   "dependencies": {
+    "dictionary-fr": "3.0.0",
+    "franc-min": "6.2.0",
     "harper.js": "3.2.0",
+    "nspell": "2.1.5",
     "onnxruntime-web": "1.23.2",
     "preact": "^10.29.0"
   },
@@ -35,6 +38,7 @@
     "@types/chrome": "^0.1.40",
     "@types/jsdom": "27.0.0",
     "@types/node": "^22.0.0",
+    "@types/nspell": "2.1.6",
     "eslint": "^9.39.0",
     "eslint-config-prettier": "^10.1.8",
     "jsdom": "27.4.0",

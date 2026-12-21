@@ -7,6 +7,7 @@ import {
   type LocalSettings,
 } from '../settings/local';
 import type { SuggestionCandidate } from '../suggestions/model';
+import type { LocalLanguage } from './language';
 
 export const localChunkLimit = 1200;
 
@@ -16,7 +17,7 @@ export type LocalRequest =
   | Envelope<'dictionary-word', { word: string; add: boolean }>
   | Envelope<
       'local-check' | 'grammar-check' | 'pasted-check',
-      { text: string }
+      { text: string; language?: LocalLanguage }
     >;
 
 export type LocalResponse =
@@ -51,5 +52,14 @@ export function parseLocalRequest(message: unknown): LocalRequest | undefined {
     typeof payload.text === 'string' &&
     payload.text.length <= localChunkLimit
   )
-    return { version: 1, type, payload: { text: payload.text } };
+    return {
+      version: 1,
+      type,
+      payload: {
+        text: payload.text,
+        ...((payload.language === 'en' ||
+          payload.language === 'fr' ||
+          payload.language === 'other') && { language: payload.language }),
+      },
+    };
 }

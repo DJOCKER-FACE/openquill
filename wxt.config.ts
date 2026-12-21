@@ -7,6 +7,9 @@ import { ensureModel, modelAssets } from './scripts/model';
 const modelRuntime = dirname(
   fileURLToPath(import.meta.resolve('onnxruntime-web/wasm')),
 );
+const frenchDictionary = dirname(
+  fileURLToPath(import.meta.resolve('dictionary-fr')),
+);
 
 export default defineConfig({
   vite: ({ browser }) => ({
@@ -40,6 +43,50 @@ export default defineConfig({
         });
       for (const [relativeDest, absoluteSrc] of Object.entries(modelAssets))
         files.push({ absoluteSrc, relativeDest });
+      for (const format of ['aff', 'dic'])
+        files.push({
+          absoluteSrc: join(frenchDictionary, `index.${format}`),
+          relativeDest: `french.${format}`,
+        });
+      for (const [relativeDest, absoluteSrc] of [
+        ['dictionary-fr.txt', join(frenchDictionary, 'license')],
+        [
+          'nspell.txt',
+          join(
+            dirname(fileURLToPath(import.meta.resolve('nspell'))),
+            '../license',
+          ),
+        ],
+        [
+          'trigram-utils.txt',
+          join(
+            dirname(fileURLToPath(import.meta.resolve('trigram-utils'))),
+            'license',
+          ),
+        ],
+        [
+          'collapse-white-space.txt',
+          join(
+            dirname(fileURLToPath(import.meta.resolve('collapse-white-space'))),
+            'license',
+          ),
+        ],
+        [
+          'n-gram.txt',
+          join(
+            dirname(fileURLToPath(import.meta.resolve('n-gram'))),
+            'license',
+          ),
+        ],
+        [
+          'is-buffer.txt',
+          join(
+            dirname(fileURLToPath(import.meta.resolve('is-buffer'))),
+            'LICENSE',
+          ),
+        ],
+      ] as const)
+        files.push({ absoluteSrc, relativeDest: `licenses/${relativeDest}` });
       files.push({
         absoluteSrc: fileURLToPath(new URL('./LICENSE', import.meta.url)),
         relativeDest: 'LICENSE',

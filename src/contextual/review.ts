@@ -1,4 +1,5 @@
 import type { FieldSnapshot, TextRange } from '../fields/adapter';
+import { languageSentences } from '../local/language';
 import { providerErrorMessage, runFrameJob } from '../providers/client';
 import type { FrameProviderState } from '../providers/messages';
 import { checkSchemaVersion } from '../providers/output';
@@ -72,6 +73,10 @@ export function createContextReview(
       anchor,
       visible(target),
       target.selection?.end,
+    ).filter((chunk) =>
+      languageSentences(
+        [chunk.before, chunk.text, chunk.after].join('\n'),
+      ).every(({ language }) => language === 'en'),
     );
     const results: ReviewCandidate[] = [];
     function append(chunk: ContextChunk, relative: SuggestionCandidate[]) {

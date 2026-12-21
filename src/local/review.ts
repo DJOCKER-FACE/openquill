@@ -9,6 +9,11 @@ import {
 import { sendExtensionMessage } from '../sites/frame-messages';
 import { nearbyLocalChunks } from './chunks';
 import { combineSuggestions } from './combine';
+import {
+  guessLanguage,
+  languageSentences,
+  type LanguageRange,
+} from './language';
 import type { LocalRequest, LocalResponse } from './messages';
 
 /**
@@ -20,7 +25,6 @@ const pauses = { load: 120, short: 400, long: 1200 };
 const patience = 4000;
 const sentenceLimit = 40;
 const cacheLimit = 400;
-const sentences = new Intl.Segmenter('en', { granularity: 'sentence' });
 
 type SentenceCheck = { suggestions: SuggestionCandidate[]; uncertain: boolean };
 type Shown = Record<'words' | 'sentences', SuggestionCandidate[]>;
@@ -49,16 +53,6 @@ function move<T extends TextRange>(items: readonly T[], offset: number): T[] {
     start: item.start + offset,
     end: item.end + offset,
   }));
-}
-
-function sentenceRanges(text: string, range: TextRange): TextRange[] {
-  return [...sentences.segment(text.slice(range.start, range.end))].flatMap(
-    ({ segment, index }) => {
-      const sentence = segment.trim();
-      const start = range.start + index + segment.indexOf(sentence);
-      return sentence ? [{ start, end: start + sentence.length }] : [];
-    },
-  );
 }
 
 /** Whether the writer is in the middle of this sentence. */
@@ -99,6 +93,7 @@ export function createLocalReview(
 ) {
   const wordCache = new Map<string, SuggestionCandidate[]>();
   const sentenceCache = new Map<string, SentenceCheck>();
+  const languages = new Map<string, ReturnType<typeof guessLanguage>>();
   let preferences: LocalPreferences | undefined;
   let target: FieldSnapshot | undefined;
   let generation = 0;
@@ -108,12 +103,15 @@ export function createLocalReview(
   let shown: Shown = { words: [], sentences: [] };
 
   /** Check neighbouring sentences with one request and remember the result of each. */
-  async function checkWords(text: string, group: readonly TextRange[]) {
-    const { start } = group[0]!;
+  const wordKey = (text: string, range: LanguageRange) =>
+    range.language + text.slice(range.start, range.end);
+
+  async function checkWords(text: string, group: readonly LanguageRange[]) {
+    const { start, language } = group[0]!;
     const result = await requestLocal({
       version: 1,
       type: 'local-check',
-      payload: { text: text.slice(start, group.at(-1)!.end) },
+      payload: { text: text.slice(start, group.at(-1)!.end), language },
     });
     if (result?.type !== 'local-result') return false;
     const found = move(result.payload, start);
@@ -121,7 +119,7 @@ export function createLocalReview(
       remember(
         wordCache,
         cacheLimit,
-        text.slice(range.start, range.end),
+        wordKey(text, range),
         move(
           found.filter(
             (item) => range.start <= item.start && item.end <= range.end,
@@ -136,7 +134,7 @@ export function createLocalReview(
     const result = await requestLocal({
       version: 1,
       type: 'grammar-check',
-      payload: { text },
+      payload: { text, language: 'en' },
     });
     if (result?.type !== 'grammar-result') return false;
     const { suggestions, uncertain } = result.payload;
@@ -168,7 +166,12 @@ export function createLocalReview(
     if (!current()) return;
     checkedAt = performance.now();
     const groups = nearbyLocalChunks(snapshot, anchor).map((chunk) =>
-      sentenceRanges(text, chunk),
+      languageSentences(text, chunk, (sentence) => {
+        if (languages.has(sentence)) return languages.get(sentence);
+        const language = guessLanguage(sentence);
+        remember(languages, cacheLimit, sentence, language);
+        return language;
+      }),
     );
     const ranges = groups.flat().slice(0, sentenceLimit);
     const open = typing
@@ -178,21 +181,24 @@ export function createLocalReview(
     function publish() {
       const recall = (
         kind: keyof Shown,
-        known: (sentence: string) => SuggestionCandidate[] | undefined,
+        known: (range: LanguageRange) => SuggestionCandidate[] | undefined,
       ) =>
         ranges.flatMap((range) => {
-          const found = known(read(range));
+          const found = known(range);
           return found
             ? move(found, range.start)
-            : shown[kind].filter(
-                ({ start, end }) => range.start <= start && end <= range.end,
-              );
+            : range.language === 'other'
+              ? []
+              : shown[kind].filter(
+                  ({ start, end }) => range.start <= start && end <= range.end,
+                );
         });
       shown = {
-        words: recall('words', (sentence) => wordCache.get(sentence)),
-        sentences: recall(
-          'sentences',
-          (sentence) => sentenceCache.get(sentence)?.suggestions,
+        words: recall('words', (range) => wordCache.get(wordKey(text, range))),
+        sentences: recall('sentences', (range) =>
+          range.language === 'en'
+            ? sentenceCache.get(read(range))?.suggestions
+            : [],
         ),
       };
       // Read the surroundings from the whole draft, so a repeated check yields an identical
@@ -212,27 +218,29 @@ export function createLocalReview(
     }
 
     for (const group of groups) {
-      let waiting: TextRange[] = [];
+      let waiting: LanguageRange[] = [];
       for (const range of [...group, undefined]) {
-        if (
+        const needsCheck =
           range &&
           ranges.includes(range) &&
-          !wordCache.has(read(range)) &&
-          !(hurried && range === open)
+          range.language !== 'other' &&
+          !wordCache.has(wordKey(text, range)) &&
+          !(hurried && range === open);
+        if (
+          waiting.length &&
+          (!needsCheck || range.language !== waiting[0]!.language)
         ) {
-          waiting.push(range);
-          continue;
+          if (!(await checkWords(text, waiting)) || !current()) return;
+          waiting = [];
         }
-        if (!waiting.length) continue;
-        if (!(await checkWords(text, waiting)) || !current()) return;
-        waiting = [];
+        if (needsCheck) waiting.push(range);
       }
     }
     publish();
 
-    async function checkSentences(waiting: readonly TextRange[]) {
+    async function checkSentences(waiting: readonly LanguageRange[]) {
       for (const range of waiting) {
-        if (sentenceCache.has(read(range))) continue;
+        if (range.language !== 'en' || sentenceCache.has(read(range))) continue;
         const available = await checkSentence(read(range)).catch(() => false);
         if (!current()) return false;
         if (!available) {
@@ -246,12 +254,22 @@ export function createLocalReview(
 
     if (!(await checkSentences(ranges.filter((range) => range !== open))))
       return;
-    if (held || (open && !sentenceCache.has(read(open)))) {
+    if (
+      held ||
+      (open &&
+        open.language !== 'other' &&
+        (!wordCache.has(wordKey(text, open)) ||
+          (open.language === 'en' && !sentenceCache.has(read(open)))))
+    ) {
       await pause(pauses.long);
       if (!current()) return;
       settled = true;
       // A long stop also ends a hurried check, which left the open sentence out.
-      if (open && !wordCache.has(read(open))) {
+      if (
+        open &&
+        open.language !== 'other' &&
+        !wordCache.has(wordKey(text, open))
+      ) {
         if (!(await checkWords(text, [open])) || !current()) return;
       }
       publish();
@@ -259,7 +277,10 @@ export function createLocalReview(
     }
     onSettled(
       snapshot,
-      ranges.filter((range) => sentenceCache.get(read(range))?.uncertain),
+      ranges.filter(
+        (range) =>
+          range.language === 'en' && sentenceCache.get(read(range))?.uncertain,
+      ),
     );
   }
 
@@ -276,6 +297,7 @@ export function createLocalReview(
       target = undefined;
       wordCache.clear();
       sentenceCache.clear();
+      languages.clear();
     },
     { once: true },
   );

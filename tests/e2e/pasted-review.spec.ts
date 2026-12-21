@@ -75,6 +75,14 @@ test('reviews a copied canvas excerpt offline after opt-in and offers copy-back'
   expect(
     await canvas.evaluate((node: HTMLCanvasElement) => node.toDataURL()),
   ).toBe(original);
+  await panel.bringToFront();
+  await pasted.fill('Les enfant jouent dehors.');
+  await panel.getByRole('button', { name: 'Check text offline' }).click();
+  await expect(panel.locator('.pasted-review del')).toHaveText('enfant', {
+    timeout: 15_000,
+  });
+  await panel.getByRole('button', { name: 'Use suggestion' }).click();
+  await expect(pasted).toHaveValue('Les enfants jouent dehors.');
   expect(requests).toEqual([]);
   await setting.uncheck();
   await expect(pasted).toHaveCount(0);

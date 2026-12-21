@@ -1,6 +1,60 @@
 import { getSiteWorld } from './site-world';
 import { expect, test } from './support';
 
+test('switches between English and French in a single draft with the network off', async ({
+  extension: { context, id },
+  site,
+}) => {
+  const page = context.pages()[0]!;
+  await page.goto(site.url);
+  const world = await getSiteWorld(page, id);
+  const outgoing: string[] = [];
+  context.on('request', (request) => {
+    if (/^https?:/u.test(request.url())) outgoing.push(request.url());
+  });
+  await context.setOffline(true);
+  try {
+    const draft = page.locator('#draft');
+    await draft.evaluate((element) => {
+      element.style.width = '700px';
+    });
+    await draft.fill('I filed teh draft. Les enfant joue dans le jardin.');
+    const marks = () =>
+      world.overlay((root) =>
+        [...root.querySelectorAll('.mark')].map((mark) => mark.className),
+      );
+    await expect.poll(marks, { timeout: 20_000 }).toHaveLength(3);
+    await page.keyboard.press('Alt+ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect
+      .poll(() =>
+        world.overlay((root) => root.querySelector('ins')?.textContent),
+      )
+      .toBe('the');
+    await page.keyboard.press('Enter');
+    await expect(draft).toHaveValue(
+      'I filed the draft. Les enfant joue dans le jardin.',
+    );
+    await page.keyboard.press('Alt+ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect
+      .poll(() =>
+        world.overlay((root) => root.querySelector('ins')?.textContent),
+      )
+      .toBe('enfants');
+    await page.keyboard.press('Enter');
+    await expect(draft).toHaveValue(
+      'I filed the draft. Les enfants joue dans le jardin.',
+    );
+    await draft.fill('English is working again.');
+    await expect.poll(marks).toEqual([]);
+    expect(outgoing).toEqual([]);
+  } finally {
+    await context.setOffline(false);
+    await world.close();
+  }
+});
+
 test('checks a cold worker offline, honors dialect and persists dictionary changes', async ({
   extension,
   site,

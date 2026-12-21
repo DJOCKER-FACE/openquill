@@ -35,6 +35,8 @@ test('switches between English and French in a single draft with the network off
     await expect(draft).toHaveValue(
       'I filed the draft. Les enfant joue dans le jardin.',
     );
+    await expect(draft).toBeFocused();
+    await expect.poll(marks).toHaveLength(2);
     await page.keyboard.press('Alt+ArrowDown');
     await page.keyboard.press('Enter');
     await expect

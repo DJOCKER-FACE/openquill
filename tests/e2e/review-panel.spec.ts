@@ -11,6 +11,8 @@ test('opens with Ctrl+Alt+Shift+G and closes with Escape', async ({
   await page.goto(site.url);
   await page.bringToFront();
   await page.locator('#draft').fill('I will recieve it.');
+  await expect(page.locator('[data-openquill-host]')).toHaveCount(1);
+  await expect.poll(() => page.evaluate(() => document.hasFocus())).toBe(true);
   await page.keyboard.press('Control+Alt+Shift+KeyG');
   const panel = await attachReviewView(context, id);
   try {
